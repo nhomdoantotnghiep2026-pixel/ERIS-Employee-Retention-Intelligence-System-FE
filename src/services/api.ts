@@ -514,6 +514,7 @@ export interface ApiUser {
   roleId?: number;
   status: string;
   createdAt?: string;
+  activatedAt?: string | null;
   updatedAt?: string;
 }
 
@@ -760,11 +761,13 @@ export interface AuditLogEntry {
   entityId: number | string | null;
   action: string | null;
   createdAt: string;
-  actor: { id: number; email: string; fullName: string | null } | null;
+  actor: { id: number; email: string; fullName: string | null; role?: string } | null;
 }
 export interface AuditLogDetail extends AuditLogEntry {
   oldValue: unknown;
   newValue: unknown;
+  ipAddress?: string | null;
+  userAgent?: string | null;
 }
 export const listAuditLogs = (signal?: AbortSignal) => request<{ data: AuditLogEntry[] }>('/audit-logs', { signal, cache: 'no-store' });
 export const getAuditLog = (id: number, signal?: AbortSignal) => request<{ data: AuditLogDetail }>(`/audit-logs/${id}`, { signal, cache: 'no-store' });
