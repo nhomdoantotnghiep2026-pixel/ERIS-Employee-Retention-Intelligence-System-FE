@@ -4,7 +4,7 @@ import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef,
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, BarChart3,
-  Settings, ChevronDown, Bell, Search, HelpCircle, LogOut,
+  ChevronDown, Bell, Search, HelpCircle, LogOut,
   User, Shield, Activity, GitBranch,
   BarChart2, ServerCog, Network, MessageSquare,
   Workflow, Sliders, Table2, BrainCircuit,
@@ -112,7 +112,6 @@ const NAV_BY_ROLE: Record<UserRole, NavGroup[]> = {
     {
       group: 'System Operations',
       items: [
-        { label: 'System Configuration', icon: Settings, to: '/system' },
         { label: 'Audit & Activity Logs', icon: ScrollText, to: '/activity' },
       ],
     },

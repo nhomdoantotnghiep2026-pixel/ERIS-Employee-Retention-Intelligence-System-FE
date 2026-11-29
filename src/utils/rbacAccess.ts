@@ -74,7 +74,6 @@ const permissionByRoute: Array<[string, string]> = [
   ['/roles', 'Manage Roles & Permissions'],
   ['/rbac', 'Manage Roles & Permissions'],
   ['/system-health', 'System Configuration'],
-  ['/system', 'System Configuration'],
   ['/activity', 'View System Activity Logs'],
 ];
 

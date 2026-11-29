@@ -11,7 +11,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  Settings,
   ShieldAlert,
   UserRound,
   Users,
@@ -157,13 +156,6 @@ export default function AdminOverview() {
       "/users",
       Users,
       "bg-orange-100 text-orange-700",
-    ],
-    [
-      tr("Cấu hình hệ thống", "System configuration"),
-      tr("100% Sẵn sàng", "100% Ready"),
-      "/system",
-      Settings,
-      "bg-purple-100 text-purple-700",
     ],
     [
       tr("Nhật ký hoạt động", "Activity logs"),
