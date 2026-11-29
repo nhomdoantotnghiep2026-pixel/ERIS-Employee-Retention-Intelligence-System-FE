@@ -1,10 +1,10 @@
 import { EnterpriseHeader } from './EnterpriseHeader';
 import { readSidebarGroups, saveSidebarGroups } from '../utils/sidebarGroups';
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, BarChart3,
-  Settings, ChevronDown, Bell, Search, HelpCircle, LogOut,
+  ChevronDown, Bell, Search, HelpCircle, LogOut,
   User, Shield, Activity, GitBranch,
   BarChart2, ServerCog, Network, MessageSquare,
   Workflow, Sliders, Table2, BrainCircuit,
@@ -43,6 +43,7 @@ const NAV_BY_ROLE: Record<UserRole, NavGroup[]> = {
         { label: 'Work schedules', icon: CalendarDays, to: '/work-schedules' },
         { label: 'Attendance data', icon: Activity, to: '/attendance' },
         { label: 'Leave data', icon: ClipboardList, to: '/employee-requests' },
+        { label: 'Holidays', icon: CalendarDays, to: '/holidays' },
       ],
     },
   ],
@@ -58,7 +59,7 @@ const NAV_BY_ROLE: Record<UserRole, NavGroup[]> = {
       group: 'Self Service',
       items: [
         { label: 'My Attendance', icon: Activity, to: '/my-attendance' },
-        { label: 'My leave records', icon: ClipboardList, to: '/my-requests' },
+        { label: 'My Leave Records', icon: ClipboardList, to: '/my-requests' },
         { label: 'My Surveys', icon: HeartPulse, to: '/my-surveys' },
       ],
     },
@@ -112,7 +113,6 @@ const NAV_BY_ROLE: Record<UserRole, NavGroup[]> = {
     {
       group: 'System Operations',
       items: [
-        { label: 'System Configuration', icon: Settings, to: '/system' },
         { label: 'Audit & Activity Logs', icon: ScrollText, to: '/activity' },
       ],
     },
@@ -217,7 +217,7 @@ function Sidebar({ onNavigate, collapsed, onToggle, quiet }: { quiet?: boolean; 
       <div className={`border-b border-slate-100 transition-[padding] duration-300 ${collapsed ? 'px-5 pb-3' : 'px-4 pb-4'}`}>
         {collapsed ? <button type="button" onClick={onToggle} aria-label={t('Search menu')} className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-transparent text-slate-400 transition-all duration-150 hover:border-orange-100 hover:bg-orange-50 hover:text-orange-600 active:scale-95 focus-visible:outline-2 focus-visible:outline-orange-500"><Search size={20} strokeWidth={1.8} /></button> : <div className="flex min-h-11 items-center gap-2.5 rounded-xl border border-slate-200/80 bg-slate-100/80 px-3 transition-all duration-200 hover:bg-slate-100 focus-within:border-orange-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-orange-500/20">
           <Search aria-hidden="true" size={18} strokeWidth={1.8} className="shrink-0 text-slate-400" />
-          <input ref={searchInputRef} value={navQuery} onChange={event => setNavQuery(event.target.value)} aria-label={t('Search menu')} placeholder={t('Search')} className="h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-slate-700 outline-none placeholder:text-slate-500 focus:ring-0" />
+          <input ref={searchInputRef} value={navQuery} onChange={event => setNavQuery(event.target.value)} aria-label={t('Search menu')} placeholder={t('Search')} className="sidebar-search-input h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-slate-700 outline-none placeholder:text-slate-500 focus:ring-0" />
           <kbd aria-label={t('Search menu')} className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-400 shadow-sm">⌘<span aria-hidden="true" className="after:content-['K']" /></kbd>
         </div>}
       </div>
@@ -255,7 +255,7 @@ function Sidebar({ onNavigate, collapsed, onToggle, quiet }: { quiet?: boolean; 
   );
 }
 
-export function AppShell({ children, breadcrumb, quiet = false }: { children: ReactNode; breadcrumb?: string[]; quiet?: boolean }) {
+export function AppShell({ children, breadcrumb, quiet = false, mainStyle }: { children: ReactNode; breadcrumb?: string[]; quiet?: boolean; mainStyle?: CSSProperties }) {
   const { t } = useLanguage();
   const pageTitle = t(breadcrumb?.[breadcrumb.length - 1] || 'Workspace');
   useEffect(() => { document.title = pageTitle + ' | ERIS'; }, [pageTitle]);
@@ -292,7 +292,7 @@ export function AppShell({ children, breadcrumb, quiet = false }: { children: Re
       <Sidebar quiet={quiet} key={user.role} onNavigate={closeMobileSidebar} collapsed={!sidebarOpen} onToggle={toggleSidebar} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <EnterpriseHeader breadcrumb={breadcrumb} sidebarOpen={sidebarOpen} toggleSidebar={toggleSidebar} links={NAV_BY_ROLE} />
-        <main id="main-content" tabIndex={-1} className={'min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none ' + (quiet ? '' : 'bg-[radial-gradient(circle_at_top_right,rgba(249,115,22,0.07),transparent_28rem)]')}>
+        <main id="main-content" tabIndex={-1} style={mainStyle} className={'min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none ' + (quiet ? '' : 'bg-[radial-gradient(circle_at_top_right,rgba(249,115,22,0.07),transparent_28rem)]')}>
           <div className={'eris-content mx-auto w-full p-4 sm:p-5 lg:p-6 ' + (quiet ? '2xl:px-8' : 'max-w-[1480px]')}>
             {children}
           </div>

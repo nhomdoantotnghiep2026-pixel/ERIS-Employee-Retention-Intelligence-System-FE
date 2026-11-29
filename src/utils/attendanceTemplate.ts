@@ -1,4 +1,4 @@
-const ATTENDANCE_TEMPLATE_URL = "/templates/ERIS_Attendance_Import_Template.xlsx"
+const ATTENDANCE_TEMPLATE_URL = "/templates/ERIS_Attendance_Import_Template.xlsx?v=20261130"
 
 /** Shared download action for the header, empty state and import dialog. */
 export function downloadAttendanceTemplate(): void {

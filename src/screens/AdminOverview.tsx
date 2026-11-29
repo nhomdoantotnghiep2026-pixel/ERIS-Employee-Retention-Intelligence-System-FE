@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
+import { Dialog } from "radix-ui"
 import {
   Activity,
   ArrowRight,
   Clock3,
   FileUp,
-  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
   Search,
-  Settings,
   ShieldAlert,
   UserRound,
   Users,
@@ -158,13 +157,6 @@ export default function AdminOverview() {
       "bg-orange-100 text-orange-700",
     ],
     [
-      tr("Cấu hình hệ thống", "System configuration"),
-      tr("100% Sẵn sàng", "100% Ready"),
-      "/system",
-      Settings,
-      "bg-purple-100 text-purple-700",
-    ],
-    [
       tr("Nhật ký hoạt động", "Activity logs"),
       tr(
         `${todayLogs.length} bản ghi hôm nay`,
@@ -247,14 +239,15 @@ export default function AdminOverview() {
                 {tr("Chờ hoàn tất kích hoạt", "Pending activation")}
               </p>
               <p className="mt-3 font-mono text-3xl font-bold text-amber-600">
-                {data?.pending || 0}
+                {data?.pending ?? "—"}
               </p>
+              {data && <p className="mt-1 text-xs text-slate-600">{tr(`${data.pending} nhân sự chưa hoàn tất thiết lập tài khoản`, `${data.pending} accounts have not finished setup`)}</p>}
               <Button
                 className="mt-4 h-8 w-full bg-amber-600 text-white hover:bg-amber-700"
                 disabled={!data?.pending}
                 onClick={() => setModal(true)}
               >
-                {tr("Gửi nhắc kích hoạt", "Send reminder")}
+                {tr(`Gửi nhắc kích hoạt (${data?.pending ?? 0})`, `Send activation reminder (${data?.pending ?? 0})`)}
               </Button>
             </Card>
             <Metric
@@ -381,9 +374,8 @@ export default function AdminOverview() {
                       <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
                       {u.status === "ACTIVE"
                         ? tr("Hoạt động", "Active")
-                        : tr("Chờ kích hoạt", "Pending")}
+                        : u.status === "INACTIVE" ? tr("Đã khóa", "Inactive") : tr("Chờ kích hoạt", "Pending")}
                     </span>
-                    <MoreHorizontal className="size-4 shrink-0 text-slate-500" />
                   </li>
                 ))}
               </ul>
@@ -440,36 +432,30 @@ export default function AdminOverview() {
           </div>
         </Card>
       </div>
-      {modal && (
-        <div
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/45 px-4"
-          role="dialog"
-          aria-modal="true"
-          onMouseDown={(e) => e.target === e.currentTarget && setModal(false)}
-        >
-          <div className="max-w-md rounded-xl bg-white p-5 shadow-2xl">
-            <h2 className="font-semibold text-slate-900">
-              {tr("Nhắc hoàn tất kích hoạt", "Activation reminder")}
-            </h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
+      <Dialog.Root open={modal} onOpenChange={setModal}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[90] bg-slate-950/45" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-[91] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl bg-white p-5 shadow-2xl">
+            <Dialog.Title className="font-semibold text-slate-900">
+              {tr("Gửi email nhắc kích hoạt tài khoản", "Send account activation reminders")}
+            </Dialog.Title>
+            <Dialog.Description className="mt-2 text-sm leading-6 text-slate-600">
               {tr(
-                `Có ${data?.pending || 0} tài khoản đang chờ. Backend hiện chưa hỗ trợ gửi lại email hàng loạt; hãy mở danh sách để xử lý từng tài khoản.`,
-                `There are ${data?.pending || 0} pending accounts. Bulk resend is not available from the backend; open the directory to manage them.`,
+                `Có ${data?.pending ?? 0} tài khoản chờ kích hoạt. Chức năng gửi email nhắc kích hoạt hiện chưa khả dụng.`,
+                `There are ${data?.pending ?? 0} accounts pending activation. Reminder emails are currently unavailable.`,
               )}
-            </p>
+            </Dialog.Description>
             <div className="mt-5 flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setModal(false)}>
-                {tr("Đóng", "Close")}
-              </Button>
-              <Button asChild className="bg-orange-600 text-white">
-                <Link to="/users">
-                  {tr("Mở quản lý người dùng", "Open user management")}
+              <Dialog.Close asChild><Button variant="outline">{tr("Hủy", "Cancel")}</Button></Dialog.Close>
+              <Button asChild>
+                <Link to="/users?status=IN_PROCESS">
+                  {tr("Xem tài khoản đang chờ", "View pending accounts")}
                 </Link>
               </Button>
             </div>
-          </div>
-        </div>
-      )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </AppShell>
   )
 }

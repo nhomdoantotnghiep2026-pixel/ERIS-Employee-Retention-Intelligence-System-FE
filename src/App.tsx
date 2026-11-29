@@ -56,7 +56,6 @@ import {
   RiskAnalysis,
   RiskWorkspace,
   Roles,
-  SystemConfig,
   SystemHealth,
   WorkflowActivity,
   WorkSchedules,
@@ -176,7 +175,7 @@ export default function App() {
           <Route path="/users/provisioning" element={<RoleGuard><EmployeeAccountProvisioning /></RoleGuard>} />
           <Route path="/roles" element={<RoleGuard><Roles /></RoleGuard>} />
           <Route path="/rbac" element={<RoleGuard><Navigate to="/roles?tab=matrix" replace /></RoleGuard>} />
-          <Route path="/system" element={<RoleGuard><SystemConfig /></RoleGuard>} />
+          <Route path="/system" element={<RouteFallback />} />
           <Route path="/activity" element={<RoleGuard><AdminAuditLogs /></RoleGuard>} />
           <Route path="/system-health" element={<RoleGuard><SystemHealth /></RoleGuard>} />
 

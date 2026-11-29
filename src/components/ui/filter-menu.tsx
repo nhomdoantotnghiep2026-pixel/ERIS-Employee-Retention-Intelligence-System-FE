@@ -1,6 +1,7 @@
 import { DropdownMenu } from "radix-ui"
 import { Check, ChevronDown } from "lucide-react"
 import { Button } from "./button"
+import type { ReactNode } from "react"
 
 export function FilterMenu({
   className = "",
@@ -8,6 +9,7 @@ export function FilterMenu({
   value,
   options,
   onChange,
+  renderLabel,
 }: {
   className?: string
   label: string
@@ -17,7 +19,9 @@ export function FilterMenu({
     label: string
   }[]
   onChange: (value: string) => void
+  renderLabel?: (value: string, label: string) => ReactNode
 }) {
+  const currentLabel = options.find((option) => option.value === value)?.label || label
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
@@ -27,7 +31,7 @@ export function FilterMenu({
           aria-label={label}
         >
           <span className="truncate">
-            {options.find((option) => option.value === value)?.label || label}
+            {renderLabel ? renderLabel(value, currentLabel) : currentLabel}
           </span>
           <ChevronDown />
         </Button>
@@ -50,7 +54,7 @@ export function FilterMenu({
                     <Check size={14} />
                   </DropdownMenu.ItemIndicator>
                 </span>
-                {option.label}
+                {renderLabel ? renderLabel(option.value, option.label) : option.label}
               </DropdownMenu.RadioItem>
             ))}
           </DropdownMenu.RadioGroup>

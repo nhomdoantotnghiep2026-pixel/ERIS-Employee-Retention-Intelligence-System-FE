@@ -42,6 +42,9 @@ test('merged account filtering, nested roles, HR creation, upload and address su
     assert.deepEqual(JSON.parse(String(calls.at(-1)!.init?.body)), { status: 'INACTIVE' });
     response = Response.json({ message: 'User status updated successfully.', data: { ...user, status: 'INACTIVE' } });
     assert.equal((await api.updateUserStatus(9, 'INACTIVE')).status, 'INACTIVE');
+    response = Response.json({ data: user });
+    assert.equal((await api.updateUserStatus(9, 'ACTIVE')).status, 'ACTIVE');
+    assert.deepEqual(JSON.parse(String(calls.at(-1)!.init?.body)), { status: 'ACTIVE' });
     response = Response.json({ data: user }, { status: 201 });
     const hrInput = { email: user.email, fullName: 'Nguyễn Văn A', hireDate: '2026-11-07', roleId: 2 };
     assert.equal((await api.createUser(hrInput)).id, 9);

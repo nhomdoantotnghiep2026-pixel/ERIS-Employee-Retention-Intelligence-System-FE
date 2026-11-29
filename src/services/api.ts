@@ -108,8 +108,17 @@ export function getTodayAttendance(signal?: AbortSignal) {
 
 export interface LeaveHistory { id: number; fromStatus: string | null; toStatus: string; note: string | null; actorName: string | null; actorRole: string | null; createdAt: string }
 export interface LeaveRequest { id: number; employeeId: number; employeeCode?: string; fullName?: string; fromDate: string; toDate: string; reason: string; status: string; effectiveStatus: string | null; histories: LeaveHistory[] }
-export interface AttendanceHoliday { id: number; name: string; start_date: string; end_date: string; status: string }
-export type AttendanceHolidayInput = Pick<AttendanceHoliday, 'name' | 'start_date' | 'end_date'>;
+export interface AttendanceHoliday {
+  id: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+  status: string;
+  description?: string | null;
+  warnings?: Array<{ code: string }>;
+  references?: { attendance: boolean; leave: boolean };
+}
+export type AttendanceHolidayInput = Pick<AttendanceHoliday, 'name' | 'start_date' | 'end_date' | 'description'>;
 export function listLeaveRequests(own: boolean, signal?: AbortSignal) {
   return request<{data: LeaveRequest[]}>(`/v1/attendance/leave-requests${own ? '/me' : ''}`, { signal, cache: 'no-store' });
 }
@@ -125,8 +134,17 @@ export function reviewLeaveRequest(id: number, decision: 'APPROVED' | 'REJECTED'
 export function cancelLeaveRequest(id: number, reason: string) {
   return request(`/v1/attendance/leave-requests/${id}/cancellation`, { method: 'POST', body: JSON.stringify({reason}) });
 }
-export function listAttendanceHolidays(signal?: AbortSignal) {
-  return request<{data: AttendanceHoliday[]}>('/v1/attendance/holidays', { signal, cache: 'no-store' });
+export function listAttendanceHolidays(signal?: AbortSignal, filters?: {
+  from: string; to: string; status: string; limit: number; offset: number;
+}) {
+  const params = new URLSearchParams();
+  if (filters) {
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== '') params.set(key, String(value));
+    }
+  }
+  const query = params.size ? `?${params}` : '';
+  return request<{data: AttendanceHoliday[]}>(`/v1/attendance/holidays${query}`, { signal, cache: 'no-store' });
 }
 export function createAttendanceHoliday(input: AttendanceHolidayInput) {
   return request('/v1/attendance/holidays', { method: 'POST', body: JSON.stringify(input) });
@@ -351,7 +369,58 @@ export function getSurveyForEmployee(id: number, signal?: AbortSignal) {
   return request<{ data: SurveySummary & { questions: SurveyQuestion[] } }>(`/surveys/${id}`, { signal, cache: 'no-store' });
 }
 
-export function createSurvey(input: { title: string; description?: string | null; categoryIds: number[]; questions: SurveyQuestionInput[]; startDate: string; endDate: string }) {
+export interface SurveyInvitationFilters {
+  search?: string;
+  departmentId?: number;
+  positionId?: number;
+  employmentType?: 'FULL_TIME' | 'PART_TIME' | 'CONTRACT';
+}
+export type SurveyAudienceInput =
+  | { mode: 'SELECTED'; employeeIds: number[] }
+  | { mode: 'ALL'; filters?: SurveyInvitationFilters; excludedEmployeeIds?: number[] };
+export interface SurveyInvitationCandidate {
+  employeeId: number;
+  employeeCode: string;
+  fullName: string;
+  email: string;
+  departmentId: number | null;
+  departmentName: string | null;
+  positionId: number | null;
+  positionName: string | null;
+  employmentType: string | null;
+  isInvited: boolean;
+}
+export interface SurveyInvitation extends Omit<SurveyInvitationCandidate, 'isInvited' | 'employmentType'> {
+  responseId: number;
+  employmentStatus: string;
+  submittedAt: string | null;
+  eligible: boolean;
+}
+export function listSurveyInvitationCandidates(
+  filters: SurveyInvitationFilters & { limit?: number; offset?: number } = {},
+  surveyId?: number,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters))
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  const path = surveyId === undefined ? '/surveys/invitation-candidates' : `/surveys/${surveyId}/invitation-candidates`;
+  return request<{ data: { items: SurveyInvitationCandidate[]; total: number; limit: number; offset: number } }>(
+    `${path}${query.size ? '?' + query.toString() : ''}`, { signal, cache: 'no-store' },
+  );
+}
+export function getSurveyInvitations(id: number, signal?: AbortSignal) {
+  return request<{ data: { surveyId: number; status: SurveySummary['status']; invitedCount: number; items: SurveyInvitation[] } }>(
+    `/surveys/${id}/invitations`, { signal, cache: 'no-store' },
+  );
+}
+export function updateSurveyInvitations(id: number, audience: SurveyAudienceInput) {
+  return request<{ data: { surveyId: number; invitedCount: number; employeeIds: number[] } }>(
+    `/surveys/${id}/invitations`, { method: 'PUT', body: JSON.stringify(audience) },
+  );
+}
+
+export function createSurvey(input: { title: string; description?: string | null; categoryIds: number[]; questions: SurveyQuestionInput[]; startDate: string; endDate: string; audience?: SurveyAudienceInput }) {
   return request<{ data: SurveySummary }>('/surveys', {
     method: 'POST',
     body: JSON.stringify(input),
@@ -388,6 +457,10 @@ export function getSurveyParticipant(id: number, employeeId: number, signal?: Ab
 
 export function getMySurveyResponse(id: number, signal?: AbortSignal) {
   return request<{ data: SurveyParticipantResponse }>(`/surveys/${id}/my-response`, { signal, cache: 'no-store' });
+}
+
+export function listMySurveyHistory(signal?: AbortSignal) {
+  return request<{ data: Array<{ id: number; title: string; status: string; submittedAt: string }> }>('/surveys/my-history', { signal, cache: 'no-store' });
 }
 
 export function submitSurveyResponse(id: number, answers: Array<{ questionId: number; answerValue: SurveyAnswerValue; comment?: string | null }>) {
@@ -510,6 +583,7 @@ export interface ApiUser {
   roleId?: number;
   status: string;
   createdAt?: string;
+  activatedAt?: string | null;
   updatedAt?: string;
 }
 
@@ -527,7 +601,7 @@ export interface EmployeeProfile {
   id: number; employeeCode: string; fullName: string; email: string;
   phone: string | null; dateOfBirth: string | null; gender: string | null;
   address: string | null; departmentId: number; positionId: number; hireDate: string;
-  employmentType: string | null; employmentStatus: string; currentSalary: string | number | null;
+  employmentType: string | null; employmentStatus: string; currentSalary: string | number | null; workScheduleId?: number | null;
   educations?: EmployeeEducation[];
   workExperiences?: EmployeeWorkExperience[];
   distanceFromHomeKm: number | null;
@@ -564,6 +638,10 @@ export async function createEmployeeProfile(input: EmployeeInput & { employeeCod
 }
 export async function updateEmployeeProfile(id: number, changes: EmployeeChanges) {
   return (await request<{ data: EmployeeProfile }>(`/employees/${id}`, { method: 'PATCH', body: JSON.stringify(changes) })).data;
+}
+
+export async function updateMyContact(changes: { phone?: string; address?: string }) {
+  return (await request<{ data: EmployeeProfile }>('/employees/me', { method: 'PATCH', body: JSON.stringify(changes) })).data;
 }
 export function deactivateEmployeeProfile(id: number) {
   return request<{ data: { id: number; employmentStatus: string } }>(`/employees/${id}`, { method: 'DELETE' });
@@ -752,11 +830,13 @@ export interface AuditLogEntry {
   entityId: number | string | null;
   action: string | null;
   createdAt: string;
-  actor: { id: number; email: string; fullName: string | null } | null;
+  actor: { id: number; email: string; fullName: string | null; role?: string } | null;
 }
 export interface AuditLogDetail extends AuditLogEntry {
   oldValue: unknown;
   newValue: unknown;
+  ipAddress?: string | null;
+  userAgent?: string | null;
 }
 export const listAuditLogs = (signal?: AbortSignal) => request<{ data: AuditLogEntry[] }>('/audit-logs', { signal, cache: 'no-store' });
 export const getAuditLog = (id: number, signal?: AbortSignal) => request<{ data: AuditLogDetail }>(`/audit-logs/${id}`, { signal, cache: 'no-store' });
@@ -798,8 +878,8 @@ export const previewAiEmployee = (id: number, body: { periodStart?: string; peri
 export const predictAiEmployee = (id: number, snapshotId: number, save: boolean) => request<{ data: AiPrediction }>(`/ai/employees/${id}/predict`, { method: 'POST', body: JSON.stringify({ snapshotId, save }) });
 export const analyzeAiEmployee = (id: number, body: UnifiedAnalyzeRequest) => request<{ data: UnifiedAnalyzeResponse }>(`/ai/employees/${id}/analyze`, { method: 'POST', body: JSON.stringify(body) });
 export type AiResultHistoryItem = { predictionId: number; snapshotId: number; createdAt: string };
-export const listAiEmployeeResults = (id: number) => request<{ data: AiResultHistoryItem[] }>(`/ai/employees/${id}/results`, { cache: 'no-store' });
-export const getAiResult = (id: number) => request<{ data: AiPrediction }>(`/ai/results/${id}`);
+export const listAiEmployeeResults = (id: number, signal?: AbortSignal) => request<{ data: AiResultHistoryItem[] }>(`/ai/employees/${id}/results`, { signal, cache: 'no-store' });
+export const getAiResult = (id: number, signal?: AbortSignal) => request<{ data: AiPrediction }>(`/ai/results/${id}`, { signal });
 export interface AiPolicyRecommendations {
   predictionId: number;
   warning: string;
@@ -1009,6 +1089,7 @@ export function updateUserRole(id: number, roleId: number) {
 }
 
 export interface ApiDepartment {
+  hasActiveEmployees?: boolean;
   id: number;
   code?: string;
   name: string;
@@ -1074,6 +1155,7 @@ export const POSITION_LEVELS = [
 ] as const;
 
 export interface ApiPosition {
+  hasActiveEmployees?: boolean;
   id: number;
   code: string;
   name: string;
@@ -1189,13 +1271,14 @@ export function importEmployees(file: File, choices: ImportInstitutionChoice[] =
   });
 }
 
-export interface WorkSchedule { id: number; name: string; shift_type: string | null; attendance_policy?: Record<string, number>; start_time: string; end_time: string; break_start: string | null; break_end: string | null; working_days: number[]; status: 'ACTIVE' | 'INACTIVE' }
-export type WorkScheduleInput = Omit<WorkSchedule, 'id'>;
+export interface WorkSchedule { is_referenced?: boolean; id: number; name: string; shift_type: string | null; attendance_policy?: Record<string, number>; start_time: string; end_time: string; break_start: string | null; break_end: string | null; working_days: number[]; status: 'ACTIVE' | 'INACTIVE' }
+export type WorkScheduleInput = Omit<WorkSchedule, 'id' | 'attendance_policy' | 'is_referenced'>;
 export interface ScheduleAssignment extends Omit<WorkSchedule, 'id'> { employee_id: number; work_schedule_id: number }
-export const listWorkSchedules = () => request<{data: WorkSchedule[]}>('/work-schedules', {cache: 'no-store'});
+export const listWorkSchedules = (signal?: AbortSignal) => request<{data: WorkSchedule[]}>('/work-schedules', {signal, cache: 'no-store'});
 export const createWorkSchedule = (input: WorkScheduleInput) => request<{data: WorkSchedule}>('/work-schedules', {method: 'POST', body: JSON.stringify(input)});
 export const createIndividualSchedule = (input: WorkScheduleInput & {employee_id: number}) => request('/work-schedules/individual', {method: 'POST', body: JSON.stringify(input)});
 export const updateWorkSchedule = (id: number, input: Partial<WorkScheduleInput>) => request('/work-schedules/' + id, {method: 'PATCH', body: JSON.stringify(input)});
+export const deleteWorkSchedule = (id: number) => request<{data: {id: number}}>('/work-schedules/' + id, {method: 'DELETE'});
 export const listScheduleAssignments = (employeeId: number) => request<{data: ScheduleAssignment[]}>('/employees/' + employeeId + '/schedule-assignments', {cache: 'no-store'});
 export const assignWorkSchedule = (employeeId: number, input: {work_schedule_id: number}) => request('/employees/' + employeeId + '/work-schedule', {method: 'PUT', body: JSON.stringify(input)});
 export const deleteScheduleAssignment = (employeeId: number, id: number) => request('/employees/' + employeeId + '/schedule-assignments/' + id, {method: 'DELETE'});

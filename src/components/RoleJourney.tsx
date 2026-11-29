@@ -20,7 +20,6 @@ const journeys: Record<UserRole, { title: string; steps: { title: string; detail
   'System Administrator': { title: 'Luồng quản trị hệ thống', steps: [
     { title: 'Quản lý tài khoản', detail: 'Kiểm tra trạng thái và liên kết tài khoản với hồ sơ nhân viên.', to: '/users' },
     { title: 'Kiểm tra quyền', detail: 'Xem phạm vi truy cập của bốn role đã xác định.', to: '/roles' },
-    { title: 'Thiết lập hệ thống', detail: 'Xem và điều chỉnh cấu hình trong giao diện demo.', to: '/system' },
     { title: 'Theo dõi thao tác', detail: 'Xem ai đã thực hiện thao tác gì và thời điểm thực hiện.', to: '/activity' },
   ] },
   'Employee / ESS': { title: 'Luồng tự phục vụ của nhân viên', steps: [

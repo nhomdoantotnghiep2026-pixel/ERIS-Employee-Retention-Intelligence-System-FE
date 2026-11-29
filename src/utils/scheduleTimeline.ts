@@ -24,3 +24,13 @@ export function validScheduleTimeline(
   if (d < c) d += 86400
   return c >= a && d <= b && d > c
 }
+
+// Schedule CRUD currently accepts same-day shifts only; historical attendance may be overnight.
+export function validScheduleDefinition(start: string, end: string, breakStart: string | null, breakEnd: string | null) {
+  const validTime = (v: string) => /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,6})?)?$/.test(v);
+  const seconds = (v: string) => { const [h,m,s='0'] = v.split(':'); return +h*3600 + +m*60 + +s; };
+  if (!validTime(start) || !validTime(end) || seconds(start) >= seconds(end)) return false;
+  if (breakStart === null && breakEnd === null) return true;
+  return Boolean(breakStart && breakEnd && validTime(breakStart) && validTime(breakEnd)
+    && seconds(start) < seconds(breakStart) && seconds(breakStart) < seconds(breakEnd) && seconds(breakEnd) < seconds(end));
+}

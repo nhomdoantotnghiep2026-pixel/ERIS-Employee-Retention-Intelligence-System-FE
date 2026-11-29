@@ -90,7 +90,6 @@ export const EmployeeAccountProvisioning = lazy(() =>
   import("../screens/EmployeeAccountProvisioning"),
 )
 export const Roles = lazy(() => import("../screens/Roles"))
-export const SystemConfig = lazy(() => import("../screens/SystemConfig"))
 export const AdminAuditLogs = lazy(() =>
   import("../screens/AdminAuditLogs"),
 )

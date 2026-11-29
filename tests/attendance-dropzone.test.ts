@@ -34,7 +34,7 @@ test("shared template action downloads exactly the XLSX without submitting a for
   try {
     const { downloadAttendanceTemplate } = await server.ssrLoadModule("/src/utils/attendanceTemplate.ts")
     downloadAttendanceTemplate()
-    assert.equal(anchor.href, "/templates/ERIS_Attendance_Import_Template.xlsx")
+    assert.equal(anchor.href, "/templates/ERIS_Attendance_Import_Template.xlsx?v=20261130")
     assert.equal(anchor.download, "ERIS_Attendance_Import_Template.xlsx")
     assert.deepEqual(calls, ["append", "download", "remove"])
   } finally {
