@@ -108,8 +108,17 @@ export function getTodayAttendance(signal?: AbortSignal) {
 
 export interface LeaveHistory { id: number; fromStatus: string | null; toStatus: string; note: string | null; actorName: string | null; actorRole: string | null; createdAt: string }
 export interface LeaveRequest { id: number; employeeId: number; employeeCode?: string; fullName?: string; fromDate: string; toDate: string; reason: string; status: string; effectiveStatus: string | null; histories: LeaveHistory[] }
-export interface AttendanceHoliday { id: number; name: string; start_date: string; end_date: string; status: string }
-export type AttendanceHolidayInput = Pick<AttendanceHoliday, 'name' | 'start_date' | 'end_date'>;
+export interface AttendanceHoliday {
+  id: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+  status: string;
+  description?: string | null;
+  warnings?: Array<{ code: string }>;
+  references?: { attendance: boolean; leave: boolean };
+}
+export type AttendanceHolidayInput = Pick<AttendanceHoliday, 'name' | 'start_date' | 'end_date' | 'description'>;
 export function listLeaveRequests(own: boolean, signal?: AbortSignal) {
   return request<{data: LeaveRequest[]}>(`/v1/attendance/leave-requests${own ? '/me' : ''}`, { signal, cache: 'no-store' });
 }
@@ -125,8 +134,17 @@ export function reviewLeaveRequest(id: number, decision: 'APPROVED' | 'REJECTED'
 export function cancelLeaveRequest(id: number, reason: string) {
   return request(`/v1/attendance/leave-requests/${id}/cancellation`, { method: 'POST', body: JSON.stringify({reason}) });
 }
-export function listAttendanceHolidays(signal?: AbortSignal) {
-  return request<{data: AttendanceHoliday[]}>('/v1/attendance/holidays', { signal, cache: 'no-store' });
+export function listAttendanceHolidays(signal?: AbortSignal, filters?: {
+  from: string; to: string; status: string; limit: number; offset: number;
+}) {
+  const params = new URLSearchParams();
+  if (filters) {
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== '') params.set(key, String(value));
+    }
+  }
+  const query = params.size ? `?${params}` : '';
+  return request<{data: AttendanceHoliday[]}>(`/v1/attendance/holidays${query}`, { signal, cache: 'no-store' });
 }
 export function createAttendanceHoliday(input: AttendanceHolidayInput) {
   return request('/v1/attendance/holidays', { method: 'POST', body: JSON.stringify(input) });

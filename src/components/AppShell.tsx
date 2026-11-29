@@ -43,6 +43,7 @@ const NAV_BY_ROLE: Record<UserRole, NavGroup[]> = {
         { label: 'Work schedules', icon: CalendarDays, to: '/work-schedules' },
         { label: 'Attendance data', icon: Activity, to: '/attendance' },
         { label: 'Leave data', icon: ClipboardList, to: '/employee-requests' },
+        { label: 'Holidays', icon: CalendarDays, to: '/holidays' },
       ],
     },
   ],
