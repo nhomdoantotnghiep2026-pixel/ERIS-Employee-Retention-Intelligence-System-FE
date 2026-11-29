@@ -160,13 +160,13 @@ export function getBackendHealth(signal?: AbortSignal) {
   return request<{ status: string }>('/health', { signal, cache: 'no-store' }, BACKEND_ROOT_URL);
 }
 
-export interface RetentionPolicy { id: number | string; code: string; name: string; description: string | null; targetFactor: string | null; status: string }
+export interface RetentionPolicy { id: number | string; code: string; name: string; description: string | null; targetFactor: string | null; status: string; createdAt?: string | null }
 export interface PolicyRecommendation { id: number; predictionResultId: number; employee: { id: number; employeeCode: string; fullName: string }; policy: RetentionPolicy; reason: string; priority: string; status: string; dataSource: string }
 export interface PolicyPrediction { id: number; employee: PolicyRecommendation['employee']; attritionProbability: number; riskLevel: string; dataSource: string; explanationScale?: string; explanations: Array<{ id: number; featureName: string; impactValue: number | null; impactDirection: string }>; recommendations: PolicyRecommendation[] }
 export function createPolicyDemo(employeeIds: number[]) { return request<{dataSource: string; modelInvoked: boolean; results: PolicyPrediction[]}>('/prediction-results/demo', {method:'POST', body:JSON.stringify({employeeIds})}); }
 export function getPolicyPrediction(id: number) { return request<{data: PolicyPrediction}>(`/prediction-results/${id}`, {cache:'no-store'}); }
 export function listRetentionPolicies() { return request<{data: RetentionPolicy[]}>('/retention-policies', {cache:'no-store'}); }
-export type RetentionPolicyInput = { code: string; name: string; description: string; status: 'ACTIVE' | 'INACTIVE' };
+export type RetentionPolicyInput = { code: string; name: string; description: string; status?: 'ACTIVE' | 'INACTIVE' };
 export function createRetentionPolicy(input: RetentionPolicyInput) {
   return request<{data: RetentionPolicy}>('/retention-policies', { method: 'POST', body: JSON.stringify(input) });
 }

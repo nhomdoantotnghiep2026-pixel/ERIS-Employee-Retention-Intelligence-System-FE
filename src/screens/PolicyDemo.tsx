@@ -1,26 +1,38 @@
 import { useLanguage } from '../context/LanguageContext';
 import { useAutoDismissState } from '../hooks/useAutoDismissState';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Dialog } from 'radix-ui';
+import { Plus, ScrollText, Search, X } from 'lucide-react';
+import { Button as IconButton } from '../components/ui/button';
 import { SelectControl } from '../components/ui/select-control';
 import { AppShell } from '../components/AppShell';
-import { Button, Card, SectionHeader } from '../components/ui';
-import { ApiError, createRetentionPolicy, deleteRetentionPolicy, createPolicyDemo, getApiErrorMessage, getPolicyPrediction, getPolicyRecommendation, getRetentionPolicy, listEducationEmployees, listPolicyRecommendations, listRetentionPolicies, type PolicyPrediction, type PolicyRecommendation, type RetentionPolicy, type RetentionPolicyInput } from '../services/api';
+import { Button, Card, Pagination, SectionHeader } from '../components/ui';
+import { SurveyKpiCard } from '../features/surveys/SurveyKpiCard';
+import { ApiError, createRetentionPolicy, deleteRetentionPolicy, getApiErrorMessage, getRetentionPolicy, listRetentionPolicies, type RetentionPolicy, type RetentionPolicyInput } from '../services/api';
 
-const emptyPolicy: RetentionPolicyInput = { code: '', name: '', description: '', status: 'ACTIVE' };
+type PolicyOrder = 'newest' | 'oldest' | 'name';
+const pageSize = 25;
+
+function searchKey(value: string) {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd');
+}
+
+const emptyPolicy: RetentionPolicyInput = { code: '', name: '', description: '' };
 const fieldClass = 'mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-orange-600';
 
 export default function PolicyDemo() {
   const { t, language } = useLanguage();
   const tr = (vi: string, en: string) => language === 'vi' ? vi : en;
-  const [employees, setEmployees] = useState<Array<{id:number; employeeCode:string; fullName:string; employmentStatus:string}>>([]);
-  const [selected, setSelected] = useState<number[]>([]);
   const [policies, setPolicies] = useState<RetentionPolicy[]>([]);
-  const [recommendations, setRecommendations] = useState<PolicyRecommendation[]>([]);
-  const [detail, setDetail] = useState<PolicyPrediction | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [catalogueUnavailable, setCatalogueUnavailable] = useState(false);
+  const [search, setSearch] = useState('');
+  const [order, setOrder] = useState<PolicyOrder>('newest');
+  const [page, setPage] = useState(1);
   const [policy, setPolicy] = useState<RetentionPolicy | null>(null);
+  const detailTrigger = useRef<HTMLButtonElement | null>(null);
+  const detailTitle = useRef<HTMLHeadingElement | null>(null);
   const [error, setError] = useAutoDismissState();
-  const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
   const [policyAction, setPolicyAction] = useState<'create' | RetentionPolicy | null>(null);
   const [draft, setDraft] = useState(emptyPolicy);
@@ -75,37 +87,174 @@ export default function PolicyDemo() {
       setPolicyBusy(false);
     }
   }
-  useEffect(() => { let active=true; setError(''); void Promise.all([listEducationEmployees(), listRetentionPolicies(), listPolicyRecommendations()]).then(([e,p,r]) => { if (active) {setEmployees(e.data.filter(x => x.employmentStatus === 'ACTIVE'));setPolicies(p.data);setRecommendations(r.data);} }).catch(e => { if (active) setError(getApiErrorMessage(e, 'Không tải được dữ liệu chính sách.')); }); return () => {active=false;}; }, [reload]);
-  async function create() {
-    if (!selected.length || busy || !window.confirm(t('Tạo kết quả minh họa cố định cho các nhân viên đã chọn? Thao tác này ghi một đợt mới vào hệ thống.'))) return;
-    setBusy(true); setError('');
-    try { const result=await createPolicyDemo(selected); setDetail(result.results[0] || null); setReload(x=>x+1); }
-    catch(e) {setError(getApiErrorMessage(e, 'Không tạo được kết quả minh họa.'));} finally {setBusy(false);}
-  }
-  return <AppShell breadcrumb={['Retention', 'Policy demo']}><SectionHeader title={t("Minh họa đề xuất chính sách")} description={t("Kết quả cố định để kiểm thử giao diện, không phải dự đoán thực tế hoặc kết quả mô hình.")} />
+  useEffect(() => {
+    let active = true;
+    setError('');
+    setCatalogueUnavailable(false);
+    void listRetentionPolicies().then(({ data }) => {
+      if (!active) return;
+      setPolicies(data);
+      setLoaded(true);
+    }).catch(cause => {
+      if (!active) return;
+      setCatalogueUnavailable(true);
+      setError(getApiErrorMessage(cause, 'Không tải được danh mục chính sách.'));
+    });
+    return () => { active = false; };
+  }, [reload, setError]);
+
+  const title = tr('Chính sách giữ chân', 'Retention policies');
+  const locale = language === 'vi' ? 'vi-VN' : 'en-US';
+  const count = new Intl.NumberFormat(locale);
+  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'Asia/Ho_Chi_Minh' });
+  const query = searchKey(search.trim());
+  const filtersChanged = Boolean(query || order !== 'newest');
+  const visible = policies
+    .filter(item => !query || searchKey(item.name).includes(query) || searchKey(item.code).includes(query))
+    .sort((first, second) => {
+      if (order === 'name') return first.name.localeCompare(second.name, locale) || first.code.localeCompare(second.code, locale);
+      const firstDate = Date.parse(first.createdAt ?? '');
+      const secondDate = Date.parse(second.createdAt ?? '');
+      if (!Number.isFinite(firstDate) && Number.isFinite(secondDate)) return 1;
+      if (Number.isFinite(firstDate) && !Number.isFinite(secondDate)) return -1;
+      const byDate = (firstDate - secondDate) || String(first.id).localeCompare(String(second.id), locale, { numeric: true });
+      return order === 'newest' ? -byDate : byDate;
+    });
+  const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  useEffect(() => { setPage(current => Math.min(current, pageCount)); }, [pageCount]);
+
+  const metricValue = (value: number) => loaded ? count.format(value) : '—';
+
+  return <AppShell breadcrumb={['Retention', title]}>
+    <SectionHeader title={title} description={tr('Tạo, tra cứu và quản lý danh mục chính sách.', 'Create, find and manage retention policies.')}>
+      <Button type="button" onClick={() => openPolicyAction('create')}><Plus size={16} aria-hidden="true" />{tr('Tạo chính sách', 'Create policy')}</Button>
+    </SectionHeader>
+    <div className="mb-6 sm:max-w-xs">
+      <SurveyKpiCard label={tr('Tổng chính sách', 'Total policies')} value={metricValue(policies.length)} note={tr('Toàn bộ danh mục', 'Entire catalogue')} icon={<ScrollText size={19} aria-hidden="true" />} tone="blue" />
+    </div>
     {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-red-700">{t(error)}</p>}
-    <Card className="mb-5 p-5"><h2 className="font-bold">{t("Chọn nhân viên để tạo kết quả minh họa")}</h2><p className="mt-2 text-sm text-slate-600">{t("Chỉ chọn nhân viên có hồ sơ đang hoạt động. Mỗi lần tạo sẽ ghi một đợt mới.")}</p><div className="mt-4 grid max-h-56 gap-2 overflow-auto sm:grid-cols-2">{employees.map(e=><label key={e.id} className="flex gap-2 text-sm"><input type="checkbox" checked={selected.includes(e.id)} onChange={event=>setSelected(v=>event.target.checked ? [...v,e.id] : v.filter(id=>id!==e.id))}/>{e.employeeCode} · {e.fullName}</label>)}</div><Button className="mt-4" disabled={busy || !selected.length || selected.length>100} onClick={()=>void create()}>{t("Tạo kết quả minh họa")}</Button></Card>
-    {detail && <Card className="mb-5 p-5"><div className="flex justify-between"><h2 className="font-bold">{t("Kết quả:")}{detail.employee.fullName}</h2><Button variant="secondary" onClick={()=>setDetail(null)}>{t("Đóng")}</Button></div><p className="mt-2 text-sm">{t("Nguồn:")}{t(detail.dataSource)} {t("· Mức rủi ro:")}{t(detail.riskLevel)} · {(detail.attritionProbability*100).toFixed(1)}%</p>{detail.explanationScale && <p className="mt-2 text-sm text-amber-700">{t("Giải thích minh họa, không phải SHAP thực tế.")}</p>}{detail.explanations.map(e=><p key={e.id} className="mt-2 text-sm">{t(e.featureName)}: {e.impactValue ?? '—'} · {t(e.impactDirection)}</p>)}</Card>}
-    {policy && <Card className="mb-5 p-5"><div className="flex justify-between"><h2 className="font-bold">{t(policy.name)}</h2><Button variant="secondary" onClick={()=>setPolicy(null)}>{t("Đóng")}</Button></div><p className="mt-2 text-sm">{t(policy.description)}</p></Card>}
-    <Card className="mb-5 p-5"><h2 className="font-bold">{t("Đề xuất đã lưu")}</h2>{recommendations.map(r=><div key={r.id} className="mt-3 rounded-xl border border-slate-200 p-4"><p className="font-medium">{r.employee.fullName} · {t(r.policy.name)}</p><p className="mt-1 text-sm">{t(r.reason)} · {t(r.dataSource)}</p><div className="mt-3 flex gap-2"><Button size="sm" variant="info" onClick={()=>void getPolicyRecommendation(r.id).then(x=>setPolicy(x.data.policy)).catch(e=>setError(getApiErrorMessage(e, 'Could not load details.')))}>{t("Chi tiết đề xuất")}</Button><Button size="sm" variant="warning" onClick={()=>void getPolicyPrediction(r.predictionResultId).then(x=>setDetail(x.data)).catch(e=>setError(getApiErrorMessage(e, 'Could not load details.')))}>{t("Xem kết quả")}</Button></div></div>)}{!recommendations.length && <p className="mt-3 text-sm text-slate-500">{t("Chưa có đề xuất.")}</p>}</Card>
-    <Card className="p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-bold">{t('Danh mục chính sách')}</h2>
-        <Button type="button" onClick={() => openPolicyAction('create')}>{tr('Tạo chính sách', 'Create policy')}</Button>
-      </div>
-      {policyNotice && <p role="status" className="mt-3 text-sm text-emerald-800">{policyNotice}</p>}
-      {policies.map(item => <div key={item.id} className="mt-3 flex flex-wrap items-center justify-between gap-3">
+    <section aria-label={tr('Danh mục chính sách', 'Policy catalogue')}>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p className="font-medium">{item.name}</p>
-          <p className="text-sm text-slate-600">{item.code} · {item.status === 'ACTIVE' ? tr('Đang hoạt động', 'Active') : tr('Ngừng hoạt động', 'Inactive')}</p>
+          <h2 className="text-xl font-bold text-slate-950">{tr('Danh mục chính sách', 'Policy catalogue')}</h2>
+          <p className="mt-1 text-sm text-slate-600">{tr('Tìm, xem chi tiết và quản lý các chính sách đã tạo.', 'Find, review and manage existing policies.')}</p>
         </div>
-        <div className="flex gap-2">
-          <Button type="button" size="sm" variant="secondary" onClick={() => void getRetentionPolicy(item.id).then(result => setPolicy(result.data)).catch(cause => setError(getApiErrorMessage(cause, 'Could not load details.')))}>{t('Chi tiết')}</Button>
-          <Button type="button" size="sm" variant="secondary" className="text-red-700" onClick={() => openPolicyAction(item)}>{tr('Xóa', 'Delete')}</Button>
+        {loaded && <p role="status" className="text-sm font-medium text-slate-700">{count.format(visible.length)} / {count.format(policies.length)} {tr('chính sách', 'policies')}</p>}
+      </div>
+      <Card className="mb-4 p-4">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <div className="relative min-w-0 flex-1">
+            <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+            <input type="search" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }}
+              aria-label={tr('Tìm theo tên hoặc mã chính sách', 'Search by policy name or code')}
+              placeholder={tr('Tìm theo tên hoặc mã chính sách…', 'Search by policy name or code…')}
+              className="h-11 w-full rounded-md border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-orange-600" />
+          </div>
+          <SelectControl aria-label={tr('Sắp xếp chính sách', 'Sort policies')} className="w-full sm:w-44" value={order} onChange={event => { setOrder(event.target.value as PolicyOrder); setPage(1); }}>
+            <option value="newest">{tr('Mới nhất', 'Newest')}</option>
+            <option value="oldest">{tr('Cũ nhất', 'Oldest')}</option>
+            <option value="name">{tr('Tên A–Z', 'Name A–Z')}</option>
+          </SelectControl>
+          {filtersChanged && <Button type="button" variant="secondary" onClick={() => { setSearch(''); setOrder('newest'); setPage(1); }}>{tr('Đặt lại', 'Reset')}</Button>}
         </div>
-      </div>)}
-      {!policies.length && <p className="mt-3 text-sm text-slate-600">{t('Chưa có chính sách.')}</p>}
-    </Card>
+      </Card>
+      <Card className="overflow-hidden">
+        {policyNotice && <p role="status" className="px-5 py-3 text-sm text-emerald-800">{policyNotice}</p>}
+        <div className="overflow-x-auto">
+          <table aria-label={tr('Danh mục chính sách', 'Policy catalogue')} className="w-full min-w-[580px] text-left text-sm">
+            <thead className="bg-slate-100/80 text-xs font-semibold uppercase tracking-wider text-slate-700">
+              <tr>
+                <th scope="col" className="px-5 py-4">{tr('Chính sách', 'Policy')}</th>
+                <th scope="col" className="px-5 py-4">{tr('Mã chính sách', 'Policy code')}</th>
+                <th scope="col" className="whitespace-nowrap px-5 py-4">{tr('Ngày tạo', 'Created on')}</th>
+                <th scope="col" className="px-5 py-4">{tr('Thao tác', 'Actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pageRows.map(item => <tr key={item.id} className="even:bg-slate-50 hover:bg-orange-50/40">
+                <th scope="row" className="px-5 py-4 font-semibold text-slate-900">
+                  <span className="flex items-center gap-3">
+                    <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-orange-100 text-orange-800"><ScrollText size={16} /></span>
+                    <span className="break-words">{item.name}</span>
+                  </span>
+                </th>
+                <td className="px-5 py-4"><span className="break-all rounded-md bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-800">{item.code}</span></td>
+                <td className="whitespace-nowrap px-5 py-4 text-slate-700">
+                  {item.createdAt && Number.isFinite(Date.parse(item.createdAt))
+                    ? <time dateTime={item.createdAt}>{dateFormat.format(new Date(item.createdAt))}</time>
+                    : '—'}
+                </td>
+                <td className="px-5 py-4">
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="secondary" onClick={event => {
+                      detailTrigger.current = event.currentTarget;
+                      void getRetentionPolicy(item.id)
+                        .then(result => setPolicy(result.data))
+                        .catch(cause => setError(getApiErrorMessage(cause, tr('Không tải được chi tiết chính sách.', 'Could not load policy details.'))));
+                    }}>{tr('Xem chi tiết', 'View details')}</Button>
+                    <Button type="button" size="sm" variant="secondary" className="text-red-700" onClick={() => openPolicyAction(item)}>{tr('Xóa', 'Delete')}</Button>
+                  </div>
+                </td>
+              </tr>)}
+              {!visible.length && <tr><td colSpan={4} className="px-5 py-8 text-center text-sm text-slate-600">
+                {!loaded
+                  ? catalogueUnavailable ? tr('Danh mục chưa tải được.', 'Catalogue unavailable.') : tr('Đang tải danh mục…', 'Loading policies…')
+                  : policies.length ? tr('Không tìm thấy chính sách phù hợp.', 'No matching policies.') : tr('Chưa có chính sách.', 'No policies yet.')}
+              </td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {visible.length > 0 && <div className="border-t border-slate-100 px-5 pb-4">
+          <Pagination page={currentPage} total={visible.length} perPage={pageSize} onChange={setPage} />
+        </div>}
+      </Card>
+    </section>
+    <Dialog.Root open={policy !== null} onOpenChange={open => { if (!open) setPolicy(null); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[90] bg-slate-950/40 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in motion-safe:duration-[180ms]" />
+        <Dialog.Content
+          onOpenAutoFocus={event => { event.preventDefault(); detailTitle.current?.focus(); }}
+          onCloseAutoFocus={event => { event.preventDefault(); detailTrigger.current?.focus(); }}
+          className="fixed left-1/2 top-1/2 z-[91] flex max-h-[90dvh] w-[calc(100%-2rem)] max-w-[42rem] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl data-[state=open]:animate-in data-[state=open]:fade-in data-[state=open]:zoom-in-95 motion-safe:duration-[180ms]"
+        >
+          <header className="flex shrink-0 items-start gap-3.5 border-b border-orange-100 bg-linear-to-br from-orange-50 to-white px-5 py-5 sm:px-6">
+            <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-white text-orange-700 ring-1 ring-orange-200"><ScrollText size={21} /></span>
+            <div className="min-w-0 flex-1">
+              <Dialog.Description className="text-xs font-semibold uppercase tracking-wide text-orange-800">{tr('Chi tiết chính sách', 'Policy details')}</Dialog.Description>
+              <Dialog.Title ref={detailTitle} tabIndex={-1} className="mt-1 break-words text-lg font-semibold leading-snug tracking-tight text-slate-950 outline-none sm:text-xl">{policy?.name}</Dialog.Title>
+            </div>
+            <Dialog.Close asChild>
+              <IconButton type="button" variant="ghost" size="icon-sm" className="text-slate-600 hover:bg-orange-100 hover:text-slate-950" aria-label={tr('Đóng chi tiết', 'Close details')}>
+                <X size={17} aria-hidden="true" />
+              </IconButton>
+            </Dialog.Close>
+          </header>
+          {policy && <dl className="grid min-h-0 grid-cols-2 gap-3 overflow-y-auto px-5 py-5 text-sm sm:px-6">
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+              <dt className="text-xs font-medium text-slate-600">{tr('Mã chính sách', 'Policy code')}</dt>
+              <dd className="mt-1 break-all font-mono font-semibold text-slate-950">{policy.code}</dd>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-3">
+              <dt className="text-xs font-medium text-slate-600">{tr('Ngày tạo', 'Created on')}</dt>
+              <dd className="mt-1 font-semibold text-slate-950">
+                {policy.createdAt && Number.isFinite(Date.parse(policy.createdAt))
+                  ? <time dateTime={policy.createdAt}>{dateFormat.format(new Date(policy.createdAt))}</time>
+                  : '—'}
+              </dd>
+            </div>
+            <div className="col-span-2 mt-2 min-w-0">
+              <dt className="font-semibold text-slate-900">{tr('Nội dung chính sách', 'Policy content')}</dt>
+              <dd className="mt-2 whitespace-pre-wrap break-words rounded-r-lg border-l-2 border-orange-400 bg-slate-50 px-4 py-3.5 leading-relaxed text-slate-700">{policy.description?.trim() || '—'}</dd>
+            </div>
+          </dl>}
+          <footer className="flex shrink-0 justify-end border-t border-slate-100 bg-white px-5 py-3 sm:px-6">
+            <Dialog.Close asChild><Button type="button" variant="secondary" size="sm">{tr('Đóng', 'Close')}</Button></Dialog.Close>
+          </footer>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
     <Dialog.Root open={policyAction !== null} onOpenChange={open => { if (!open && !policyBusy) openPolicyAction(null); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[90] bg-slate-950/45 data-[state=open]:animate-in data-[state=open]:fade-in" />
@@ -126,12 +275,6 @@ export default function PolicyDemo() {
               </label>
               <label className="block text-sm font-medium">{tr('Nội dung chính sách', 'Policy content')}
                 <textarea className={fieldClass} rows={4} required disabled={policyBusy} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} />
-              </label>
-              <label className="block text-sm font-medium">{tr('Trạng thái', 'Status')}
-                <SelectControl className={fieldClass} disabled={policyBusy} value={draft.status} onChange={event => setDraft({ ...draft, status: event.target.value === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE' })}>
-                  <option value="ACTIVE">{tr('Đang hoạt động', 'Active')}</option>
-                  <option value="INACTIVE">{tr('Ngừng hoạt động', 'Inactive')}</option>
-                </SelectControl>
               </label>
             </> : policyAction && <p className="break-words text-sm"><strong>{policyAction.name}</strong> · {policyAction.code}</p>}
             {policyError && <p role="alert" className="text-sm text-red-700">{policyError}</p>}

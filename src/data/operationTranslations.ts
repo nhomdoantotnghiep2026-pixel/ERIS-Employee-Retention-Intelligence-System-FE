@@ -428,6 +428,7 @@ const pairs: Array<[string, string]> = [
   ['Employee AI analysis', 'Phân tích AI nhân viên'],
   ['Talent management', 'Quản lý nhân tài'],
   ['Engagement assessment', 'Đánh giá mức độ gắn kết'],
+  ['Retention policies', 'Chính sách giữ chân'],
   ['Employee wellbeing profile & retention plan', 'Hồ sơ sức khỏe nhân sự & Kế hoạch giữ chân'],
   ['Download HR summary (PDF)', 'Tải bản tóm tắt nhân sự (PDF)'],
   ['Download HR summary (PDF)', 'Tải tóm tắt nhân sự (PDF)'],

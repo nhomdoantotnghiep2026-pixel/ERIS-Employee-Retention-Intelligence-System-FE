@@ -31,6 +31,7 @@ const NAV_BY_ROLE: Record<UserRole, NavGroup[]> = {
       group: 'Employee Retention Intelligence',
       items: [
         { label: 'Engagement assessment', icon: BrainCircuit, to: '/ai-analysis' },
+        { label: 'Retention policies', icon: ScrollText, to: '/policy-demo' },
         { label: 'Engagement Surveys', icon: MessageSquare, to: '/engagement' },
       ],
     },
