@@ -20,6 +20,7 @@ async function generate() {
     { header: "employee_code", key: "employee_code", width: 24 },
     { header: "employee_name", key: "employee_name", width: 28 },
     { header: "shift_type", key: "shift_type", width: 20 },
+    { header: "work_date", key: "work_date", width: 24 },
     { header: "check_in", key: "check_in", width: 24 },
     { header: "check_out", key: "check_out", width: 24 },
   ]
@@ -28,23 +29,26 @@ async function generate() {
     {
       employee_code: "EMP001",
       employee_name: "",
-      shift_type: "DAY",
-      check_in: "2026-11-17 08:00:00",
-      check_out: "2026-11-17 17:00:00",
+      shift_type: "GENERAL",
+      work_date: "2026-11-17",
+      check_in: "08:00:00",
+      check_out: "17:00:00",
     },
     {
       employee_code: "EMP002",
       employee_name: "",
-      shift_type: "DAY",
-      check_in: "2026-11-17 08:05:00",
-      check_out: "2026-11-17 17:10:00",
+      shift_type: "GENERAL",
+      work_date: "2026-11-17",
+      check_in: "08:05:00",
+      check_out: "17:10:00",
     },
     {
       employee_code: "EMP003",
       employee_name: "",
-      shift_type: "DAY",
-      check_in: "2026-11-18 07:55:00",
-      check_out: "2026-11-18 17:00:00",
+      shift_type: "GENERAL",
+      work_date: "2026-11-18",
+      check_in: "07:55:00",
+      check_out: "17:00:00",
     },
   ])
 
@@ -55,7 +59,7 @@ async function generate() {
     fgColor: { argb: "FF334155" },
   }
   worksheet.views = [{ state: "frozen", ySplit: 1 }]
-  worksheet.autoFilter = "A1:E4"
+  worksheet.autoFilter = "A1:F4"
 
   await workbook.xlsx.writeFile(outputPath)
   console.log(outputPath)

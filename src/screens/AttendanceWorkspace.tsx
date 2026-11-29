@@ -39,11 +39,12 @@ const formatShortDate = (value: string) => {
     return `${day}/${month}/${year}`;
 };
 type PeriodPreset = "CURRENT_WEEK" | "PREVIOUS_WEEK" | "CURRENT_MONTH" | "CUSTOM";
-const eventFilters = ["ALL", "LATE", "EARLY", "OVERTIME", "ON_TIME", "INCOMPLETE"] as const;
+const eventFilters = ["ALL", "LATE", "EARLY", "OVERTIME", "ON_TIME", "ABSENT"] as const;
 type EventFilter = typeof eventFilters[number];
-function matchesEvent(row: ImportedAttendance, filter: EventFilter) {
+function matchesEvent(row: ImportedAttendance, filter: EventFilter | "INCOMPLETE") {
     if (filter === "ALL") return true;
     if (row.record_status !== "ACTIVE") return false;
+    if (filter === "ABSENT") return row.attendance_status === "ABSENT";
     if (filter === "LATE") return row.late_mins > 0;
     if (filter === "EARLY") return row.early_mins > 0;
     if (filter === "OVERTIME") return row.overtime_minutes > 0;
@@ -645,8 +646,8 @@ export default function AttendanceWorkspace({ own = false, }: {
           </div>
         </div>
         <div className="mb-3 flex flex-wrap gap-2">
-          {eventFilters.map((event, i) => <button key={event} type="button" aria-pressed={eventFilter === event} onClick={() => { setEventFilter(event); setOffset(0); }} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${eventFilter === event ? "border-slate-900 bg-slate-900 text-white" : ["border-slate-200 bg-slate-50 text-slate-700", "border-amber-200 bg-amber-50 text-amber-900", "border-orange-200 bg-orange-50 text-orange-900", "border-violet-200 bg-violet-50 text-violet-900", "border-emerald-200 bg-emerald-50 text-emerald-900", "border-rose-200 bg-rose-50 text-rose-900"][i]}`}>
-            {[tr("Tất cả", "All"), tr("Đi trễ", "Late"), tr("Về sớm", "Early"), tr("Tăng ca", "Overtime"), tr("Đúng giờ", "On time"), tr("Thiếu quẹt thẻ", "Missing punch")][i]} ({eventCounts[i]})
+          {eventFilters.map((event, i) => <button key={event} type="button" aria-pressed={eventFilter === event} onClick={() => { setEventFilter(event); setOffset(0); }} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${eventFilter === event ? event === "ABSENT" ? "border-red-600 bg-red-600 text-white" : "border-slate-900 bg-slate-900 text-white" : ["border-slate-200 bg-slate-50 text-slate-700", "border-amber-200 bg-amber-50 text-amber-900", "border-orange-200 bg-orange-50 text-orange-900", "border-violet-200 bg-violet-50 text-violet-900", "border-emerald-200 bg-emerald-50 text-emerald-900", "border-red-200 bg-red-50 text-red-700"][i]}`}>
+            {[tr("Tất cả", "All"), tr("Đi trễ", "Late"), tr("Về sớm", "Early"), tr("Tăng ca", "Overtime"), tr("Đúng giờ", "On time"), tr("Vắng mặt", "Absent")][i]} ({eventCounts[i]})
           </button>)}
         </div>
         {loading ? (<p role="status">{tr("Đang tải…", "Loading…")}</p>) : (<>

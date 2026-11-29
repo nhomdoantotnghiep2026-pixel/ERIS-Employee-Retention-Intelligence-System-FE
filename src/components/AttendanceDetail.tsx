@@ -21,7 +21,7 @@ export function attendanceState(row: ImportedAttendance, tr: Translate) {
     if (row.record_status === "CANCEL") return { kind: "neutral", label: tr("Đã hủy", "Cancelled"), tone: neutral };
     if (row.attendance_status === "HOLIDAY") return { kind: "neutral", label: tr("Ngày lễ", "Holiday"), tone: neutral };
     if (row.attendance_status === "ON_LEAVE") return { kind: "neutral", label: tr("Nghỉ phép", "On leave"), tone: neutral };
-    if (row.attendance_status === "ABSENT") return { kind: "neutral", label: tr("Vắng mặt", "Absent"), tone: neutral };
+    if (row.attendance_status === "ABSENT") return { kind: "neutral", label: tr("Vắng mặt", "Absent"), tone: "border-red-200 bg-red-50 text-red-700" };
     if (!row.check_in || !row.check_out) return { kind: "missing", label: tr("Thiếu quẹt thẻ", "Missing punch"), tone: "border-rose-200 bg-rose-50 text-rose-800" };
     if (row.late_mins > 0 || row.early_mins > 0) return { kind: "review", label: tr("Chờ giải trình / bù công", "Awaiting explanation / adjustment"), tone: "border-amber-200 bg-amber-50 text-amber-800" };
     return { kind: "recorded", label: tr("Đã chốt công", "Attendance finalized"), tone: "border-emerald-200 bg-emerald-50 text-emerald-800" };
