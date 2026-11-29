@@ -1,10 +1,11 @@
+import { useLanguage } from "../../context/LanguageContext"
 import { useAiTr } from "./aiWorkspaceLanguage"
 import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { AlertTriangle, ArrowLeft, Check, ChevronRight, Eye, History, Loader2, Minus, Sparkles, TrendingDown, TrendingUp, UserRound, X } from "lucide-react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { Button } from "../ui/button"
 import { SelectControl } from "../ui/select-control"
-import { ApiError, analyzeAiEmployee, getAiResult, listAiEmployeeResults, listAiSnapshots, previewAiEmployee, type AiEmployee, type AiPolicyEvidence, type AiPrediction, type AiResultHistoryItem, type AiSnapshot } from "../../services/api"
+import { ApiError, analyzeAiEmployee, getAiResult, listAiEmployeeResults, listAiSnapshots, previewAiEmployee, type AiEmployee, type AiPolicyEvidence, type AiPrediction, type AiReportSelection, type AiResultHistoryItem, type AiSnapshot } from "../../services/api"
 import { featureLabel } from "./analysis"
 import { ActionDossier, EvidenceCard } from "./ActionDossier"
 import { validEvidencePeriod, type UnifiedAnalyzeRequest, type UnifiedAnalyzeResponse } from "./unifiedContract"
@@ -19,7 +20,7 @@ const sortHistory = (items: AiResultHistoryItem[]) => [...items].sort((a, b) => 
 const scoreOf = (result: AnalysisResult) => result.model.assessment?.scorePoints ?? result.model.score * 100
 const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase()
 
-export function UnifiedWorkspace({ employee, employees, onChoose, onBack, onResult }: { employee: AiEmployee; employees: AiEmployee[]; onChoose: (id: number) => void; onBack: () => void; onResult?: (value: boolean) => void }) {
+export function UnifiedWorkspace({ employee, employees, onChoose, onBack, onResult }: { employee: AiEmployee; employees: AiEmployee[]; onChoose: (id: number) => void; onBack: () => void; onResult?: (value: AiReportSelection | null) => void }) {
   const tr = useAiTr()
   const [profile, setProfile] = useState<AiSnapshot | null>(null)
   const [history, setHistory] = useState<AiResultHistoryItem[]>([])
@@ -53,7 +54,11 @@ export function UnifiedWorkspace({ employee, employees, onChoose, onBack, onResu
     }).catch(cause => { if (active) fail(cause) }).finally(() => { if (active) setBusy(false) })
     return () => { active = false }
   }, [employee.id])
-  useEffect(() => { onResult?.(Boolean(result)) }, [result, onResult])
+  useEffect(() => {
+    onResult?.(result?.saved && result.predictionId
+      ? { predictionId: result.predictionId, employeeCode: employee.employeeCode }
+      : null)
+  }, [employee.employeeCode, onResult, result])
 
   async function findPrevious(current: AnalysisResult, items: AiResultHistoryItem[]) {
     const index = current.saved && current.predictionId ? items.findIndex(item => item.predictionId === current.predictionId) : -1
@@ -373,8 +378,45 @@ function ProfileContext({ snapshot }: { snapshot: AiSnapshot | AnalysisResult["p
   const groups = [{ title: tr("Thời gian làm việc & Tăng ca"), keys: ["Work_Hours_Per_Week", "Overtime_Hours", "Sick_Days"] }, { title: tr("Hồ sơ & Hợp đồng"), keys: ["Monthly_Salary", "Department", "Years_At_Company", "Hire_Date", "Education_Level", "Age", "Gender", "Promotions"] }]
   return <section className={`${card} p-5`}><h3 className="font-semibold">{tr("Dữ liệu hồ sơ đang dùng")}</h3>{snapshot ? <div className="mt-4 space-y-4">
     <section className="rounded-xl border border-slate-200 bg-slate-50 p-4"><h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">{tr("Sức khỏe & Gắn kết")}</h4><p className="mt-2 text-sm font-medium text-slate-700">{tr("Mức độ hài lòng công việc")}</p><SatisfactionReading value={f.Employee_Satisfaction_Score} /></section>
-    {groups.map(group => <section key={group.title} className="rounded-xl border border-slate-200 bg-white p-4"><h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">{group.title}</h4><div className="mt-2 grid grid-cols-2 gap-x-4">{group.keys.map(key => <div key={key} className="min-w-0 border-b border-slate-100 py-2.5"><p className="text-xs text-slate-600">{tr(featureLabel(key))}</p><p className="mt-1 break-words text-sm font-semibold text-slate-900">{f[key] === undefined || f[key] === null || f[key] === "" ? "—" : displayFeature(key, f[key], tr)}</p>{key === "Overtime_Hours" && Number.isFinite(overtime) && overtime > 30 && <span className="mt-1 inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">{tr("Cần đối soát")}</span>}</div>)}</div></section>)}
+    {groups.map(group => <section key={group.title} className="rounded-xl border border-slate-200 bg-white p-4"><h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">{group.title}</h4><div className="mt-2 grid grid-cols-2 gap-x-4">{group.keys.map(key => <div key={key} className="min-w-0 border-b border-slate-100 py-2.5">{key === "Monthly_Salary" ? <SnapshotSalary snapshot={snapshot} /> : <>
+      <p className="text-xs text-slate-600">{tr(featureLabel(key))}</p>
+      <p className="mt-1 break-words text-sm font-semibold text-slate-900">{f[key] === undefined || f[key] === null || f[key] === "" ? "—" : displayFeature(key, f[key], tr)}</p>
+    </>}{key === "Overtime_Hours" && Number.isFinite(overtime) && overtime > 30 && <span className="mt-1 inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">{tr("Cần đối soát")}</span>}</div>)}</div></section>)}
   </div> : <p className="mt-4 text-sm text-slate-600">{tr("Đang nạp hồ sơ nhân viên…")}</p>}</section>
+}
+
+function SnapshotSalary({ snapshot }: { snapshot: AiSnapshot }) {
+  const tr = useAiTr()
+  const { language } = useLanguage()
+  const [showVnd, setShowVnd] = useState(false)
+  const { monthlySalaryVnd, vndPerUsd, fxRateDate } = snapshot
+  const hasVnd = typeof monthlySalaryVnd === "number" && Number.isFinite(monthlySalaryVnd) && monthlySalaryVnd >= 0
+  const hasRate = typeof vndPerUsd === "number" && Number.isFinite(vndPerUsd) && vndPerUsd > 0
+  const inVnd = showVnd && hasVnd
+  const salary = inVnd ? monthlySalaryVnd : snapshot.features.Monthly_Salary
+  const locale = language === "vi" ? "vi-VN" : "en-US"
+  const amount = typeof salary === "number" ? salary.toLocaleString(locale, { maximumFractionDigits: inVnd ? 0 : 2 }) : salary
+  const rateDate = fxRateDate ? new Date(fxRateDate) : null
+  const formattedRateDate = rateDate && Number.isFinite(rateDate.getTime())
+    ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(rateDate)
+    : "—"
+
+  return <>
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <p className="text-xs text-slate-600">{tr("Lương tháng")}</p>
+      <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={!hasVnd} onClick={() => setShowVnd(!inVnd)}>
+        {tr(inVnd ? "Xem USD" : "Xem VND")}
+      </Button>
+    </div>
+    <p aria-live="polite" className="mt-1 break-words text-sm font-semibold text-slate-900">
+      {amount == null || amount === "" ? "—" : `${amount} ${tr(inVnd ? "VND/tháng" : "USD/tháng")}`}
+    </p>
+    <dl className="mt-2 space-y-1 text-xs text-slate-600">
+      <div><dt className="font-medium">{tr("Tỷ giá")}</dt><dd>{hasRate ? `1 USD = ${vndPerUsd.toLocaleString(locale, { maximumFractionDigits: 6 })} VND` : "—"}</dd></div>
+      <div><dt className="font-medium">{tr("Ngày tỷ giá")}</dt><dd>{formattedRateDate}</dd></div>
+    </dl>
+    {!hasVnd && <p className="mt-2 text-xs text-slate-600">{tr("Snapshot này chưa có lương VND.")}</p>}
+  </>
 }
 
 function mergeTrend(history: AnalysisResult[], current: AnalysisResult) {

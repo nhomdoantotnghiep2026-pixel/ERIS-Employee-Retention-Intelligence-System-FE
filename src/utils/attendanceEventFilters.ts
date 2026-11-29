@@ -9,18 +9,26 @@ type AttendanceEventRow = {
 };
 export const eventFilters = ["ALL", "LATE", "EARLY", "LATE_EARLY", "OVERTIME", "ON_TIME", "ABSENT"] as const;
 export type EventFilter = typeof eventFilters[number];
+function attendanceReviewGroup(row: AttendanceEventRow) {
+  if (row.record_status !== "ACTIVE") return null;
+  if (row.attendance_status === "ABSENT") return "ABSENT";
+
+  const late = row.late_mins > 0;
+  const early = row.early_mins > 0;
+  if (late && early) return "LATE_EARLY";
+  if (late) return "LATE";
+  if (early) return "EARLY";
+  return null;
+}
+
 export function matchesEvent(row: AttendanceEventRow, filter: EventFilter) {
   if (filter === "ALL") return true;
   if (row.record_status !== "ACTIVE") return false;
-  if (filter === "ABSENT") return row.attendance_status === "ABSENT";
-  if (filter === "LATE_EARLY") return row.late_mins > 0 && row.early_mins > 0;
-  if (filter === "LATE") return row.late_mins > 0;
-  if (filter === "EARLY") return row.early_mins > 0;
   if (filter === "OVERTIME") return row.overtime_minutes > 0;
-  return Boolean(row.check_in && row.check_out && !row.late_mins && !row.early_mins);
+  if (filter === "ON_TIME") return Boolean(row.check_in && row.check_out && !row.late_mins && !row.early_mins);
+  return attendanceReviewGroup(row) === filter;
 }
-// Count records, not the number of exceptions on a record.
+
 export function needsAttendanceReview(row: AttendanceEventRow) {
-  return row.record_status === "ACTIVE" &&
-    (row.late_mins > 0 || row.early_mins > 0 || row.attendance_status === "ABSENT");
+  return attendanceReviewGroup(row) !== null;
 }

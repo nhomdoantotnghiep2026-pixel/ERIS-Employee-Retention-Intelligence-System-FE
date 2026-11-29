@@ -6,7 +6,7 @@ import { motion, useReducedMotion } from "motion/react"
 import { Button } from "../ui/button"
 import { SelectControl } from "../ui/select-control"
 
-import { type AiEmployee } from "../../services/api"
+import { type AiEmployee, type AiReportSelection } from "../../services/api"
 
 import { UnifiedWorkspace } from "./UnifiedWorkspace"
 
@@ -34,12 +34,12 @@ export function IndividualAnalysis({
   employees,
   initial,
   onSelectionChange,
-  onResultAvailabilityChange,
+  onReportSelectionChange,
 }: {
   employees: AiEmployee[]
   initial: Sel
   onSelectionChange: (s: Sel) => void
-  onResultAvailabilityChange?: (available: boolean) => void
+  onReportSelectionChange?: (selection: AiReportSelection | null) => void
 }) {
   const [id, setId] = useState(initial.employeeId)
 
@@ -51,7 +51,7 @@ export function IndividualAnalysis({
   function choose(id?: number) {
     setId(id)
     onSelectionChange({ employeeId: id })
-    onResultAvailabilityChange?.(false)
+    onReportSelectionChange?.(null)
   }
 
   return employee ? (
@@ -61,7 +61,7 @@ export function IndividualAnalysis({
       employees={employees}
       onChoose={choose}
       onBack={() => choose()}
-      onResult={onResultAvailabilityChange}
+      onResult={onReportSelectionChange}
     />
   ) : (
     <WorkspaceHub

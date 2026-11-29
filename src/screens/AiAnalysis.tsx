@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { FileDown, RefreshCw } from "lucide-react"
 
 import { AppShell } from "../components/AppShell"
@@ -13,15 +13,19 @@ import {
   listDepartments,
   listPositions,
   getApiErrorMessage,
+  downloadAiReport,
+  type AiReportSelection,
   type AiEmployee,
 } from "../services/api"
 
+import { useAiTr } from "../components/ai-workspace/aiWorkspaceLanguage"
 import { IndividualAnalysis } from "../components/ai-workspace/IndividualAnalysis"
 
 import "../components/ai-workspace/workspace.css"
 
 export default function AiAnalysis() {
   const { t } = useLanguage()
+  const tr = useAiTr()
 
   const [employees, setEmployees] = useState<AiEmployee[]>([])
 
@@ -30,12 +34,48 @@ export default function AiAnalysis() {
   const [loading, setLoading] = useState(true)
 
   const [reload, setReload] = useState(0)
-  const [hasResult, setHasResult] = useState(false)
+  const [report, setReport] = useState<AiReportSelection | null>(null)
+  const [reportError, setReportError] = useState("")
+  const [downloading, setDownloading] = useState(false)
+  const download = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    setReportError("")
+    setDownloading(false)
+    return () => download.current?.abort()
+  }, [report])
+
+  async function exportReport() {
+    if (!report || download.current) return
+    const controller = new AbortController()
+    download.current = controller
+    setDownloading(true)
+    setReportError("")
+    try {
+      const pdf = await downloadAiReport(report.predictionId, controller.signal)
+      if (controller.signal.aborted) return
+      const code = report.employeeCode.replace(/[^A-Za-z0-9_-]/g, "")
+      const url = URL.createObjectURL(pdf)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = code ? `ERIS-${code}.pdf` : `ERIS-analysis-${report.predictionId}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (cause) {
+      if (!controller.signal.aborted) setReportError(getApiErrorMessage(cause, tr("Không tải được báo cáo PDF.")))
+    } finally {
+      download.current = null
+      if (!controller.signal.aborted) setDownloading(false)
+    }
+  }
 
   useEffect(() => {
     let live = true
 
     setLoading(true)
+    setReport(null)
     setError("")
 
     Promise.all([
@@ -92,9 +132,10 @@ export default function AiAnalysis() {
         )}
       >
         <Button variant="secondary" onClick={() => setReload(v => v + 1)}><RefreshCw size={16} /><span className="sr-only">{t("Kiểm tra dữ liệu")}</span>{t("Cập nhật dữ liệu từ HRIS")}</Button>
-        <Button variant="secondary" disabled={!hasResult} title={!hasResult ? t("Hãy hoàn thành một lần đánh giá trước khi tải bản tóm tắt.") : undefined} onClick={() => window.print()}><FileDown size={16} />{t("Tải tóm tắt nhân sự (PDF)")}</Button>
+        <Button variant="secondary" disabled={!report || downloading} title={!report ? tr("Hãy lưu kết quả hoặc mở một phiên đã lưu để tải PDF.") : undefined} onClick={() => void exportReport()}><FileDown size={16} />{downloading ? tr("Đang tải PDF…") : t("Tải tóm tắt nhân sự (PDF)")}</Button>
       </SectionHeader>
       <div className="ai-workspace text-slate-900">
+        {reportError && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{reportError}</p>}
         {error && (
           <div
             role="alert"
@@ -119,7 +160,7 @@ export default function AiAnalysis() {
             employees={employees}
             initial={{}}
             onSelectionChange={() => {}}
-            onResultAvailabilityChange={setHasResult}
+            onReportSelectionChange={setReport}
           />
         )}
       </div>

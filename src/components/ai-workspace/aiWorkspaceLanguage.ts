@@ -314,7 +314,16 @@ const english: Record<string, string> = {
   "ngày": "days",
   "lần": "times",
   "giờ/tuần": "hours/week",
+  "Hãy lưu kết quả hoặc mở một phiên đã lưu để tải PDF.": "Save the result or open a saved assessment to download the PDF.",
+  "Không tải được báo cáo PDF.": "Could not download the PDF report.",
+  "Đang tải PDF…": "Downloading PDF…",
   "USD/tháng": "USD/month",
+  "VND/tháng": "VND/month",
+  "Xem VND": "Show VND",
+  "Xem USD": "Show USD",
+  "Tỷ giá": "Exchange rate",
+  "Ngày tỷ giá": "Exchange rate date",
+  "Snapshot này chưa có lương VND.": "This snapshot has no VND salary.",
 }
 
 export function useAiTr() {

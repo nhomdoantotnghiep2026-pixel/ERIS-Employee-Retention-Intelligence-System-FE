@@ -160,13 +160,20 @@ export function getBackendHealth(signal?: AbortSignal) {
   return request<{ status: string }>('/health', { signal, cache: 'no-store' }, BACKEND_ROOT_URL);
 }
 
-export interface RetentionPolicy { id: number; code: string; name: string; description: string | null; targetFactor: string | null; status: string }
+export interface RetentionPolicy { id: number | string; code: string; name: string; description: string | null; targetFactor: string | null; status: string }
 export interface PolicyRecommendation { id: number; predictionResultId: number; employee: { id: number; employeeCode: string; fullName: string }; policy: RetentionPolicy; reason: string; priority: string; status: string; dataSource: string }
 export interface PolicyPrediction { id: number; employee: PolicyRecommendation['employee']; attritionProbability: number; riskLevel: string; dataSource: string; explanationScale?: string; explanations: Array<{ id: number; featureName: string; impactValue: number | null; impactDirection: string }>; recommendations: PolicyRecommendation[] }
 export function createPolicyDemo(employeeIds: number[]) { return request<{dataSource: string; modelInvoked: boolean; results: PolicyPrediction[]}>('/prediction-results/demo', {method:'POST', body:JSON.stringify({employeeIds})}); }
 export function getPolicyPrediction(id: number) { return request<{data: PolicyPrediction}>(`/prediction-results/${id}`, {cache:'no-store'}); }
 export function listRetentionPolicies() { return request<{data: RetentionPolicy[]}>('/retention-policies', {cache:'no-store'}); }
-export function getRetentionPolicy(id: number) { return request<{data: RetentionPolicy}>(`/retention-policies/${id}`, {cache:'no-store'}); }
+export type RetentionPolicyInput = { code: string; name: string; description: string; status: 'ACTIVE' | 'INACTIVE' };
+export function createRetentionPolicy(input: RetentionPolicyInput) {
+  return request<{data: RetentionPolicy}>('/retention-policies', { method: 'POST', body: JSON.stringify(input) });
+}
+export function deleteRetentionPolicy(id: RetentionPolicy['id']) {
+  return request<void>(`/retention-policies/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+export function getRetentionPolicy(id: RetentionPolicy['id']) { return request<{data: RetentionPolicy}>(`/retention-policies/${id}`, {cache:'no-store'}); }
 export function listPolicyRecommendations() { return request<{data: PolicyRecommendation[]}>('/policy-recommendations', {cache:'no-store'}); }
 export function getPolicyRecommendation(id: number) { return request<{data: PolicyRecommendation}>(`/policy-recommendations/${id}`, {cache:'no-store'}); }
 
@@ -854,10 +861,13 @@ export type AiEmployee = {
   employmentStatus?: string | null;
   currentSalary?: string | number | null;
 };
-export type AiSnapshot = { employee: AiEmployee; snapshotId: number | null; capturedAt: string; snapshotDate?: string; period?: { start: string; end: string } | null; features: Record<string, string | number>; provenance: Record<string, string>; missingFeatures: string[]; invalidFeatures?: string[]; issues: string[]; ready: boolean; warning?: string };
+export type AiSnapshot = { employee: AiEmployee; snapshotId: number | null; capturedAt: string; snapshotDate?: string; monthlySalaryVnd?: number | null; vndPerUsd?: number | null; fxRateDate?: string | null; period?: { start: string; end: string } | null; features: Record<string, string | number>; provenance: Record<string, string>; missingFeatures: string[]; invalidFeatures?: string[]; issues: string[]; ready: boolean; warning?: string };
 export type AiModelOutput = { model_id: string; score: number; contributions: Record<string, number>; schema_version?: string; validation_status?: string; demo_mode?: boolean; base_value?: number; riskLevel?: string | null; risk_level?: string | null };
 export type AiPolicyEvidence = { id?: string; source?: string; survey_id?: number; submitted_at?: string; question_text?: string; answer_value?: unknown; comment?: string | null; category?: string; month?: string; recordedDays?: number; statusCounts?: Record<string, number>; workingMinutes?: number; overtimeMinutes?: number; lateMinutes?: number; earlyMinutes?: number; feature?: string; value?: unknown; impact?: number; [key: string]: unknown };
 export type AiUnifiedPolicyAnalysis = { provider: string; model?: string; generatedAt?: string; requiresHrReview: boolean; autoApplied: boolean; noRecommendationReason?: string | null; selection?: { employeeId: number; from: string; to: string; surveyIds?: number[]; includeAttendance?: boolean } | null; recommendations: Array<{ policy: { id: string | number; code?: string; name: string; description?: string | null }; reason: string; evidence: AiPolicyEvidence[]; hrVerification: string }> };
+export type AiReportSelection = { predictionId: number; employeeCode: string };
+export const downloadAiReport = (predictionId: number, signal?: AbortSignal) =>
+  request<Blob>(`/ai/results/${predictionId}/pdf`, { cache: "no-store", signal }, undefined, "blob");
 export type AiPrediction = { saved: boolean; predictionId?: number; snapshotId?: number; createdAt?: string; preview: AiSnapshot; model: AiModelOutput; warning: string; policyAnalysis?: AiUnifiedPolicyAnalysis };
 type AiModelResponse = { data: { model_id: string; warning: string } };
 let aiModelRequest: Promise<AiModelResponse> | null = null;
