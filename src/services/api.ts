@@ -351,7 +351,58 @@ export function getSurveyForEmployee(id: number, signal?: AbortSignal) {
   return request<{ data: SurveySummary & { questions: SurveyQuestion[] } }>(`/surveys/${id}`, { signal, cache: 'no-store' });
 }
 
-export function createSurvey(input: { title: string; description?: string | null; categoryIds: number[]; questions: SurveyQuestionInput[]; startDate: string; endDate: string }) {
+export interface SurveyInvitationFilters {
+  search?: string;
+  departmentId?: number;
+  positionId?: number;
+  employmentType?: 'FULL_TIME' | 'PART_TIME' | 'CONTRACT';
+}
+export type SurveyAudienceInput =
+  | { mode: 'SELECTED'; employeeIds: number[] }
+  | { mode: 'ALL'; filters?: SurveyInvitationFilters; excludedEmployeeIds?: number[] };
+export interface SurveyInvitationCandidate {
+  employeeId: number;
+  employeeCode: string;
+  fullName: string;
+  email: string;
+  departmentId: number | null;
+  departmentName: string | null;
+  positionId: number | null;
+  positionName: string | null;
+  employmentType: string | null;
+  isInvited: boolean;
+}
+export interface SurveyInvitation extends Omit<SurveyInvitationCandidate, 'isInvited' | 'employmentType'> {
+  responseId: number;
+  employmentStatus: string;
+  submittedAt: string | null;
+  eligible: boolean;
+}
+export function listSurveyInvitationCandidates(
+  filters: SurveyInvitationFilters & { limit?: number; offset?: number } = {},
+  surveyId?: number,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters))
+    if (value !== undefined && value !== '') query.set(key, String(value));
+  const path = surveyId === undefined ? '/surveys/invitation-candidates' : `/surveys/${surveyId}/invitation-candidates`;
+  return request<{ data: { items: SurveyInvitationCandidate[]; total: number; limit: number; offset: number } }>(
+    `${path}${query.size ? '?' + query.toString() : ''}`, { signal, cache: 'no-store' },
+  );
+}
+export function getSurveyInvitations(id: number, signal?: AbortSignal) {
+  return request<{ data: { surveyId: number; status: SurveySummary['status']; invitedCount: number; items: SurveyInvitation[] } }>(
+    `/surveys/${id}/invitations`, { signal, cache: 'no-store' },
+  );
+}
+export function updateSurveyInvitations(id: number, audience: SurveyAudienceInput) {
+  return request<{ data: { surveyId: number; invitedCount: number; employeeIds: number[] } }>(
+    `/surveys/${id}/invitations`, { method: 'PUT', body: JSON.stringify(audience) },
+  );
+}
+
+export function createSurvey(input: { title: string; description?: string | null; categoryIds: number[]; questions: SurveyQuestionInput[]; startDate: string; endDate: string; audience?: SurveyAudienceInput }) {
   return request<{ data: SurveySummary }>('/surveys', {
     method: 'POST',
     body: JSON.stringify(input),

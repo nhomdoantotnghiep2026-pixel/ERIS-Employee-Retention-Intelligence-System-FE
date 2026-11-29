@@ -47,7 +47,7 @@ test("HR survey management uses KPI cards, quick filters, progress, and non-dest
   assert.match(source, /value="MULTIPLE_CHOICE"/)
   assert.match(source, /function SurveyPreviewModal/)
   assert.match(source, /Xem trước & xuất bản/)
-  assert.match(source, /exportSurveyCsv/)
+  assert.doesNotMatch(source, /exportSurveyCsv/)
   assert.match(source, /function SurveyDraftEditor/)
   assert.match(source, /Chỉnh sửa bản nháp/)
   assert.match(source, /Lưu thay đổi bản nháp/)

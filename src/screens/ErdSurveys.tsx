@@ -38,6 +38,9 @@ import {
 
 import { SurveyResultDetails } from "../components/SurveyResultDetails"
 
+import { SurveyAudienceSelector } from "../features/surveys/SurveyAudienceSelector"
+import { emptyAudience } from "../features/surveys/surveyAudience"
+
 import EmployeeSurveyHistory from "../components/EmployeeSurveyHistory"
 
 import { useLanguage } from "../context/LanguageContext"
@@ -79,6 +82,7 @@ import {
   statusLabel,
   surveyAverageScore,
   surveyResponseCount,
+  surveyInvitedCount,
   surveyResponseRate,
   topicIcon,
   topicLabel,
@@ -92,6 +96,10 @@ import { employeeDate } from "../utils/employeeDates"
 
 import {
   ApiError,
+  getSurveyInvitations,
+  updateSurveyInvitations,
+  type SurveyAudienceInput,
+  type SurveyInvitation,
   addSurveyQuestion,
   closeSurvey,
   createSurvey,
@@ -122,237 +130,6 @@ import {
   type ApiDepartment,
 } from "../services/api"
 
-const control =
-  "mt-2 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-orange-400 focus:ring-4 focus:ring-orange-100"
-
-const area =
-  "mt-2 min-h-24 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-orange-400 focus:ring-4 focus:ring-orange-100"
-
-const dateWithZone = (date: string, endOfDay = false) =>
-  `${date}T${endOfDay ? "23:59:59" : "00:00:00"}+07:00`
-
-const ratingLabels = [
-  "Rất không hài lòng",
-  "Không hài lòng",
-  "Bình thường",
-  "Hài lòng",
-  "Rất hài lòng",
-]
-
-const questionTypeLabels: Record<SurveyQuestionType, string> = {
-  RATING: "Thang điểm 1–5",
-  TEXT: "Câu trả lời văn bản",
-  SINGLE_CHOICE: "Chọn một",
-  MULTIPLE_CHOICE: "Chọn nhiều",
-}
-
-const topicLabelsVi: Record<string, string> = {
-  "compensation benefits": "Thu nhập & Phúc lợi",
-  "working time": "Thời gian làm việc",
-  "work environment": "Môi trường làm việc",
-  "career development": "Phát triển sự nghiệp",
-  management: "Năng lực quản lý",
-  "employee engagement": "Mức độ gắn kết",
-  "work life balance": "Cân bằng công việc & Cuộc sống",
-  "communication culture": "Văn hóa giao tiếp",
-  "job fit": "Mức độ phù hợp công việc",
-  other: "Chủ đề khác",
-}
-
-const normalizedTopicName = (name: string) =>
-  name.trim().replace(/[_-]+/g, " ").replace(/\s+/g, " ").toLocaleLowerCase()
-
-const topicLabel = (name: string, language = "vi") => {
-  const normalized = normalizedTopicName(name)
-  if (language === "vi" && topicLabelsVi[normalized]) return topicLabelsVi[normalized]
-  return normalized
-    .split(" ")
-    .map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1))
-    .join(" ")
-}
-
-const isChoiceConfig = (config: SurveyAnswerConfig): config is {
-  options: Array<{ code: string; label: string }>
-} => Boolean(config && "options" in config)
-
-const isRatingConfig = (config: SurveyAnswerConfig): config is {
-  min: 1
-  max: 5
-  labels: string[]
-  templateCode?: string
-} => Boolean(config && "labels" in config)
-
-type Draft = {
-  title: string
-  description: string
-  startDate: string
-  endDate: string
-  categoryIds: number[]
-}
-
-type AnswerDraft = { value?: SurveyAnswerValue; comment: string }
-
-type QuestionDraft = {
-  questionId?: number
-  questionText: string
-  categoryId: number
-  questionType: SurveyQuestionType
-  options: string
-  displayOrder: number
-}
-
-const emptyDraft = (): Draft => ({
-  title: "",
-  description: "",
-  startDate: "",
-  endDate: "",
-  categoryIds: [],
-})
-
-const emptyQuestion = (): QuestionDraft => ({
-  questionText: "",
-  categoryId: 0,
-  questionType: "RATING",
-  options: "",
-  displayOrder: 100,
-})
-
-function useDialogBehavior(open: boolean, onClose: () => void) {
-  useEffect(() => {
-    if (!open) return
-
-    const previousOverflow = document.body.style.overflow
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
-    }
-
-    document.body.style.overflow = "hidden"
-    document.addEventListener("keydown", closeOnEscape)
-
-    return () => {
-      document.body.style.overflow = previousOverflow
-      document.removeEventListener("keydown", closeOnEscape)
-    }
-  }, [onClose, open])
-}
-
-const surveyResponseCount = (survey: SurveySummary, result?: SurveyResults) =>
-  result?.responseCount ?? survey.responseCount ?? 0
-
-const surveyInvitedCount = (
-  survey: SurveySummary,
-  result?: SurveyResults,
-  totalEmployees = 0,
-) => {
-  const explicitCount =
-    survey.targetAudienceCount ??
-    result?.invitedCount ??
-    survey.invitedCount ??
-    survey.participantCount
-  return explicitCount != null && explicitCount > 0
-    ? explicitCount
-    : totalEmployees
-}
-
-const surveyResponseRate = (
-  survey: SurveySummary,
-  result?: SurveyResults,
-  totalEmployees = 0,
-) => {
-  if (result?.completionRate != null) return result.completionRate
-  const invited = surveyInvitedCount(survey, result, totalEmployees)
-  return invited > 0
-    ? Math.round((surveyResponseCount(survey, result) / invited) * 100)
-    : 0
-}
-
-const progressTone = (rate: number) =>
-  rate < 25
-    ? {
-        fill: "from-rose-500 to-amber-500",
-        text: "text-rose-600",
-        hintVi: "Cần gửi nhắc nhở",
-        hintEn: "Reminder recommended",
-      }
-    : rate < 60
-      ? {
-          fill: "from-amber-400 to-amber-500",
-          text: "text-amber-600",
-          hintVi: "Đang thu thập phản hồi",
-          hintEn: "Collecting responses",
-        }
-      : rate < 85
-        ? {
-            fill: "from-blue-500 to-teal-400",
-            text: "text-teal-600",
-            hintVi: "Tiến độ tốt",
-            hintEn: "Good progress",
-          }
-        : {
-            fill: "from-teal-400 to-emerald-500",
-            text: "text-emerald-600",
-            hintVi: "Đủ tin cậy thống kê",
-            hintEn: "Statistically reliable",
-          }
-
-const topicIcon = (name: string) => {
-  const value = name.toLocaleLowerCase()
-  if (/salary|compensation|lương|benefit/.test(value)) return "💰"
-  if (/hour|time|giờ|balance/.test(value)) return "⏰"
-  if (/environment|workplace|môi trường/.test(value)) return "🏢"
-  if (/career|promotion|growth|thăng|phát triển/.test(value)) return "🚀"
-  if (/manager|leadership|quản lý/.test(value)) return "👥"
-  if (/engagement|gắn kết/.test(value)) return "🤝"
-  if (/communication|giao tiếp/.test(value)) return "💬"
-  if (/job|fit|công việc/.test(value)) return "🎯"
-  return "📝"
-}
-
-const surveyAverageScore = (result?: SurveyResults) => {
-  if (!result) return null
-  const scored = result.categoryScores.filter(
-    (item) => item.satisfactionScore != null,
-  )
-  if (!scored.length) return null
-  const weight = scored.reduce(
-    (sum, item) => sum + Math.max(1, item.responseCount),
-    0,
-  )
-  return scored.reduce(
-    (sum, item) =>
-      sum + Number(item.satisfactionScore) * Math.max(1, item.responseCount),
-    0,
-  ) / weight
-}
-
-function remainingLabel(survey: SurveySummary, language: string) {
-  if (survey.status !== "ACTIVE" || !survey.endDate) return null
-  const end = new Date(survey.endDate)
-  if (Number.isNaN(end.getTime())) return null
-  const days = Math.max(0, Math.ceil((end.getTime() - Date.now()) / 86_400_000))
-  if (days <= 2)
-    return {
-      label:
-        language === "vi"
-          ? days === 0
-            ? "Kết thúc hôm nay"
-            : `Sắp kết thúc · còn ${days} ngày`
-          : days === 0
-            ? "Ends today"
-            : `Ending soon · ${days} days left`,
-      className: "border-amber-200 bg-amber-50 text-amber-800",
-    }
-  return {
-    label: language === "vi" ? `Còn ${days} ngày` : `${days} days left`,
-    className: "border-sky-200 bg-sky-50 text-sky-700",
-  }
-}
-
-const statusLabel: Record<SurveySummary["status"], { vi: string; en: string }> = {
-  ACTIVE: { vi: "Đang mở", en: "Active" },
-  DRAFT: { vi: "Bản nháp", en: "Draft" },
-  CLOSED: { vi: "Đã đóng", en: "Closed" },
-}
 
 export default function ErdSurveys() {
   const { t, language } = useLanguage()
@@ -379,6 +156,26 @@ export default function ErdSurveys() {
   const [directoryLoading, setDirectoryLoading] = useState(false)
 
   const [draft, setDraft] = useState<Draft>(emptyDraft)
+  const [audience, setAudience] = useState<SurveyAudienceInput>(emptyAudience)
+  const [audienceCount, setAudienceCount] = useState(0)
+  const [audienceReady, setAudienceReady] = useState(false)
+  const [unavailableInvitees, setUnavailableInvitees] = useState<SurveyInvitation[]>([])
+  function changeAudience(value: SurveyAudienceInput, count: number) {
+    setAudience(value)
+    setAudienceCount(count)
+  }
+  function resetAudience() {
+    setAudience(emptyAudience())
+    setAudienceCount(0)
+    setAudienceReady(false)
+    setUnavailableInvitees([])
+  }
+  function restoreAudience(items: SurveyInvitation[]) {
+    setAudience({ mode: "SELECTED", employeeIds: items.map(item => item.employeeId) })
+    setAudienceCount(items.length)
+    setAudienceReady(items.length > 0 && items.every(item => item.eligible))
+    setUnavailableInvitees(items.filter(item => !item.eligible))
+  }
 
   const [stagedQuestions, setStagedQuestions] = useState<SurveyQuestionInput[]>(
     [],
@@ -679,26 +476,28 @@ export default function ErdSurveys() {
     setError("")
     setAuthoringError("")
     try {
-      const detail = await getSurveyForEmployee(survey.id)
+      const [detail, invitations] = await Promise.all([getSurveyForEmployee(survey.id), getSurveyInvitations(survey.id)])
       setPreviewMode("saved")
-      setPreviewSurvey(detail.data)
+      setPreviewSurvey({ ...detail.data, invitedCount: invitations.data.invitedCount })
     } catch (cause) {
       setError(getApiErrorMessage(cause, tr("Không thể mở bản xem trước.", "Could not open preview.")))
     }
   }
 
   async function persistNewSurvey(questions: SurveyQuestionInput[], publishNow: boolean) {
-    if (pending) return
+    if (pending || !audienceReady || !audienceCount) return
     setPending(true)
     setAuthoringError("")
     try {
       const created = await createSurvey({
         ...surveyMetadata(),
         categoryIds: draft.categoryIds,
+        audience,
         questions: [...stagedQuestions, ...questions.map(question => ({ ...question, categoryId: draft.categoryIds[0] }))],
       })
       setSurveyFormOpen(false)
       setDraft(emptyDraft())
+      resetAudience()
       setStagedQuestions([])
       commitCustomQuestions([])
       setReload(value => value + 1)
@@ -721,7 +520,7 @@ export default function ErdSurveys() {
 
   function create(event: FormEvent) {
     event.preventDefault()
-    if (pending || catalogState !== "ready" || !selectedCategories.length) return
+    if (pending || !audienceReady || !audienceCount || catalogState !== "ready" || !selectedCategories.length) return
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null
     setAuthoringError("")
     const custom = collectCustomQuestions()
@@ -745,7 +544,7 @@ export default function ErdSurveys() {
       isSatisfactionCore: index < standard.length,
     }))
     setPreviewMode("create")
-    setPreviewSurvey({ ...surveyMetadata(), id: 0, status: "DRAFT", questions })
+    setPreviewSurvey({ ...surveyMetadata(), id: 0, status: "DRAFT", invitedCount: audienceCount, questions })
   }
 
   async function saveSurvey(event: FormEvent) {
@@ -781,9 +580,10 @@ export default function ErdSurveys() {
     setAuthoringError("")
 
     try {
-      const [detail, topicResult] = await Promise.all([
+      const [detail, topicResult, invitations] = await Promise.all([
         getSurveyForEmployee(survey.id),
         listSurveyCategories(),
+        getSurveyInvitations(survey.id),
       ])
       if (!topicResult.data.length) throw new Error(tr("Danh mục chủ đề khảo sát đang trống.", "The survey topic catalog is empty."))
       setCategories(topicResult.data)
@@ -795,6 +595,7 @@ export default function ErdSurveys() {
         endDate: employeeDate(detail.data.endDate),
         categoryIds: [...new Set(detail.data.questions.map((question) => question.categoryId))],
       })
+      restoreAudience(invitations.data.items)
       savedDraftQuestionIds.current.clear()
       setManagedSurvey(detail.data)
       setPreviewSurvey(null)
@@ -811,7 +612,7 @@ export default function ErdSurveys() {
     questions: SurveyQuestion[],
     publishAfterSave: boolean,
   ) {
-    if (!managedSurvey || pending) return
+    if (!managedSurvey || pending || !audienceReady || !audienceCount) return
     setPending(true)
     setAuthoringError("")
     try {
@@ -848,7 +649,9 @@ export default function ErdSurveys() {
         }
       }
 
+      const audienceResult = await updateSurveyInvitations(managedSurvey.id, audience)
       const refreshed = await getSurveyForEmployee(managedSurvey.id)
+      refreshed.data.invitedCount = audienceResult.data.invitedCount
       setManagedSurvey(null)
       setDraft(emptyDraft())
       setReload((value) => value + 1)
@@ -975,6 +778,27 @@ export default function ErdSurveys() {
     } finally {
       setPending(false)
     }
+  }
+
+  async function requestPublish(survey: SurveySummary, mode: "create" | "edit" | "saved") {
+    if (pending) return
+    if (mode !== "saved") {
+      if (audienceReady && audienceCount > 0) setPublishTarget({ ...survey, invitedCount: audienceCount })
+      return
+    }
+    setPending(true)
+    try {
+      const { data } = await getSurveyInvitations(survey.id)
+      if (!data.invitedCount || data.items.some(item => !item.eligible)) {
+        await loadSurveyContent(survey)
+        setAuthoringError(tr("Hãy kiểm tra và chọn người nhận trước khi phát hành.", "Review and choose recipients before publishing."))
+        return
+      }
+      setPreviewMode("saved")
+      setPublishTarget({ ...survey, invitedCount: data.invitedCount })
+    } catch (cause) {
+      setError(getApiErrorMessage(cause, tr("Không thể kiểm tra danh sách người nhận.", "Could not verify survey recipients.")))
+    } finally { setPending(false) }
   }
 
   async function publish(id: number) {
@@ -1186,7 +1010,7 @@ export default function ErdSurveys() {
       (sum, survey) => sum + surveyResponseCount(survey, results[survey.id]),
       0,
     )
-    const totalInvited = surveys.filter(survey => survey.status !== "DRAFT").length * totalEmployees
+    const totalInvited = surveys.filter(survey => survey.status !== "DRAFT").reduce((sum, survey) => sum + surveyInvitedCount(survey, results[survey.id], totalEmployees), 0)
     const scores = surveys.flatMap((survey) => {
       const score = surveyAverageScore(results[survey.id])
       return score == null
@@ -1206,33 +1030,9 @@ export default function ErdSurveys() {
     }
   }, [results, statusCounts.ACTIVE, surveys, totalEmployees])
 
-  const exportSurveyCsv = (survey: SurveySummary, result?: SurveyResults) => {
-    if (!result) return
-    const rows = [
-      ["survey_id", "title", "active_employees", "submitted", "completion_rate"],
-      [survey.id, survey.title, totalEmployees, result.responseCount, surveyResponseRate(survey, result, totalEmployees)],
-      [],
-      ["category", "valid_responses", "engagement_score"],
-      ...result.categoryScores.map((category) => [
-        topicLabel(category.name, language),
-        category.responseCount,
-        category.satisfactionScore ?? "",
-      ]),
-    ]
-    const csv = rows
-      .map((row) => row.map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`).join(","))
-      .join("\r\n")
-    const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }))
-    const link = document.createElement("a")
-    link.href = url
-    link.download = `survey-${survey.id}-results.csv`
-    link.click()
-    URL.revokeObjectURL(url)
-  }
-
   const renderSurveyCard = (survey: SurveySummary) => {
     const result = results[survey.id]
-    const invited = totalEmployees
+    const invited = surveyInvitedCount(survey, result, totalEmployees)
     const responses = surveyResponseCount(survey, result)
     const responseRate = surveyResponseRate(survey, result, totalEmployees)
     const responseTone = progressTone(responseRate)
@@ -1285,7 +1085,7 @@ export default function ErdSurveys() {
                 {questionCount} {tr("câu hỏi đã cấu hình", "questions configured")} · ~{minutes} {tr("phút", "min")}
               </p>
               <p className="mt-1 text-xs font-medium text-slate-500">
-                {tr(`Toàn bộ công ty (${totalEmployees} nhân sự)`, `Entire company (${totalEmployees} employees)`)}
+                {tr(`${invited} nhân sự được mời`, `${invited} invited employees`)}
               </p>
               <span className="mt-3 inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
                 {tr("Sẵn sàng phát hành bất kỳ lúc nào", "Ready to publish")}
@@ -1320,7 +1120,6 @@ export default function ErdSurveys() {
               ) : isClosed ? (
                 <>
                   <Button size="sm" variant="secondary" disabled={loadingResults} onClick={() => void showResults(survey.id, true)}><BarChart3 size={15} />{tr("Báo cáo kết quả", "Results report")}</Button>
-                  <Button size="sm" variant="secondary" disabled={!result} onClick={() => exportSurveyCsv(survey, result)}><Send size={15} />{tr("Xuất CSV", "Export CSV")}</Button>
                 </>
               ) : (
                 <>
@@ -1375,6 +1174,7 @@ export default function ErdSurveys() {
           <Button
             onClick={() => {
               setEditSurvey(null)
+              resetAudience()
               setDraft(emptyDraft())
               setStagedQuestions([])
               setCustomQuestions([])
@@ -1580,15 +1380,10 @@ export default function ErdSurveys() {
                   )}
                 </label>
                 </div>
-                    <div className="flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50/60 px-3 py-2 text-sm font-medium text-blue-800 sm:col-span-2">
-                      <Users size={17} className="shrink-0" />
-                      {directoryLoading
-                        ? tr("Phạm vi: Đang tải quy mô nhân sự…", "Audience: Loading workforce size…")
-                        : tr(
-                            `Phạm vi: Toàn bộ công ty (${totalEmployees} nhân sự) · Áp dụng tính điểm đồng bộ`,
-                            `Audience: Entire company (${totalEmployees} employees) · Consistent scoring applied`,
-                          )}
-                    </div>
+                    <SurveyAudienceSelector
+                      value={audience} count={audienceCount} onChange={changeAudience}
+                      onReadyChange={setAudienceReady} departments={departments} disabled={pending}
+                    />
                     <fieldset className="sm:col-span-2">
                       <legend className="text-base font-semibold text-slate-900">
                         {t("Survey topics")}
@@ -1690,8 +1485,8 @@ export default function ErdSurveys() {
                   <p className="flex items-center gap-2 text-sm font-medium text-slate-700">
                     <Sparkles size={17} className="shrink-0 text-orange-500" />
                     {tr(
-                      `Đã chọn: ${draft.categoryIds.length} chủ đề · ${totalQuestionCount} câu hỏi (${defaultCount} câu chuẩn · ${stagedQuestions.length} bổ sung · ${totalQuestionCount - defaultCount - stagedQuestions.length} tự tạo) · Gửi tới ${totalEmployees} nhân sự`,
-                      `Selected: ${draft.categoryIds.length} topics · ${totalQuestionCount} questions (${defaultCount} standard · ${stagedQuestions.length} bank · ${totalQuestionCount - defaultCount - stagedQuestions.length} custom) · ${totalEmployees} recipients`,
+                      `Đã chọn: ${draft.categoryIds.length} chủ đề · ${totalQuestionCount} câu hỏi (${defaultCount} câu chuẩn · ${stagedQuestions.length} bổ sung · ${totalQuestionCount - defaultCount - stagedQuestions.length} tự tạo) · Gửi tới ${audienceCount} nhân sự`,
+                      `Selected: ${draft.categoryIds.length} topics · ${totalQuestionCount} questions (${defaultCount} standard · ${stagedQuestions.length} bank · ${totalQuestionCount - defaultCount - stagedQuestions.length} custom) · ${audienceCount} recipients`,
                     )}
                   </p>
                   <div className="flex flex-wrap justify-end gap-2">
@@ -1713,7 +1508,7 @@ export default function ErdSurveys() {
                       name="createAction"
                       value="draft"
                       variant="secondary"
-                      disabled={pending || catalogState !== "ready" || selectedCategories.length === 0}
+                      disabled={pending || !audienceReady || catalogState !== "ready" || selectedCategories.length === 0}
                     >
                       {t(pending ? "Saving..." : "Create draft")}
                     </Button>
@@ -1722,7 +1517,7 @@ export default function ErdSurveys() {
                       name="createAction"
                       value="publish"
                       className="bg-gradient-to-r from-orange-600 to-red-600 text-white hover:from-orange-700 hover:to-red-700"
-                      disabled={pending || catalogState !== "ready" || selectedCategories.length === 0}
+                      disabled={pending || !audienceReady || catalogState !== "ready" || selectedCategories.length === 0}
                     >
                       <Send size={15} />
                       {tr("Xem trước & phát hành", "Preview & publish")}
@@ -1741,7 +1536,13 @@ export default function ErdSurveys() {
           survey={managedSurvey}
           categories={categories}
           metadata={draft}
-          totalEmployees={totalEmployees}
+          invitedCount={audienceCount}
+          audience={audience}
+          audienceReady={audienceReady}
+          onAudienceChange={changeAudience}
+          onAudienceReadyChange={setAudienceReady}
+          departments={departments}
+          unavailableInvitees={unavailableInvitees}
           pending={pending}
           onMetadata={setDraft}
           hidden={Boolean(previewSurvey || publishTarget)}
@@ -1753,12 +1554,12 @@ export default function ErdSurveys() {
             }
             setPreviewMode("edit")
             setAuthoringError("")
-            setPreviewSurvey({ ...managedSurvey, ...surveyMetadata(), questions })
+            setPreviewSurvey({ ...managedSurvey, ...surveyMetadata(), invitedCount: audienceCount, questions })
           }}
           onPreview={(questions) => {
             setPreviewMode("edit")
             setAuthoringError("")
-            setPreviewSurvey({ ...managedSurvey, ...surveyMetadata(), questions })
+            setPreviewSurvey({ ...managedSurvey, ...surveyMetadata(), invitedCount: audienceCount, questions })
           }}
           onClose={() => {
             setManagedSurvey(null)
@@ -1783,7 +1584,7 @@ export default function ErdSurveys() {
         <SurveyPreviewModal
           survey={previewSurvey}
           categories={categories}
-          totalEmployees={totalEmployees}
+          invitedCount={previewMode === "saved" ? surveyInvitedCount(previewSurvey) : audienceCount}
           pending={pending}
           error={authoringError}
           onClose={() => { if (!pending) setPreviewSurvey(null) }}
@@ -1791,7 +1592,7 @@ export default function ErdSurveys() {
             if (previewMode === "saved") void loadSurveyContent(previewSurvey)
             else setPreviewSurvey(null)
           } : undefined}
-          onPublish={previewSurvey.status === "DRAFT" ? () => setPublishTarget(previewSurvey) : undefined}
+          onPublish={previewSurvey.status === "DRAFT" ? () => void requestPublish(previewSurvey, previewMode) : undefined}
         />
       )}
 
@@ -1956,7 +1757,7 @@ export default function ErdSurveys() {
                 )
               }) : visibleSurveys.map((survey) => {
                 const result = results[survey.id]
-                const invited = totalEmployees
+                const invited = surveyInvitedCount(survey, result, totalEmployees)
                 const responses = surveyResponseCount(survey, result)
                 const responseRate = surveyResponseRate(
                   survey,
@@ -2068,7 +1869,7 @@ export default function ErdSurveys() {
                                 <Button
                                   size="sm"
                                   disabled={pending}
-                                  onClick={() => setPublishTarget(survey)}
+                                  onClick={() => void requestPublish(survey, "saved")}
                                 >
                                   <PlayCircle size={15} />
                                   {tr("Xuất bản", "Publish")}
@@ -2127,8 +1928,8 @@ export default function ErdSurveys() {
         open={Boolean(publishTarget)}
         title={tr("Xác nhận xuất bản khảo sát?", "Confirm survey publishing?")}
         description={tr(
-          `“${publishTarget?.title || "Khảo sát"}” sẽ được khóa nội dung và gửi tới toàn bộ ${totalEmployees} nhân sự đang hoạt động. Hành động này không thể hoàn tác.`,
-          `“${publishTarget?.title || "Survey"}” will be locked and sent to all ${totalEmployees} active employees. This action cannot be undone.`,
+          `“${publishTarget?.title || "Khảo sát"}” sẽ được khóa nội dung và gửi tới ${publishTarget?.invitedCount ?? 0} nhân sự đã chọn. Hành động này không thể hoàn tác.`,
+          `“${publishTarget?.title || "Survey"}” will be locked and sent to the ${publishTarget?.invitedCount ?? 0} selected employees. This action cannot be undone.`,
         )}
         confirmLabel={tr("Xác nhận xuất bản", "Confirm publishing")}
         onCancel={() => setPublishTarget(null)}
@@ -2778,7 +2579,7 @@ function ResultOverview({
 }) {
   const { language } = useLanguage()
   const tr = (vi: string, en: string) => (language === "vi" ? vi : en)
-  const invitedCount = totalEmployees
+  const invitedCount = surveyInvitedCount(result.survey, result, totalEmployees)
   const submittedCount = result.responseCount
   const completionRate = surveyResponseRate(result.survey, result, totalEmployees)
   const tone = progressTone(completionRate)
@@ -2832,7 +2633,7 @@ function ResultOverview({
         </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-slate-100 pt-4 text-sm">
-          <span className="text-slate-500">{tr("Nhân sự đang làm việc", "Active employees")}: <strong className="text-slate-900">{invitedCount}</strong></span>
+          <span className="text-slate-500">{tr("Nhân sự được mời", "Invited employees")}: <strong className="text-slate-900">{invitedCount}</strong></span>
           <span className="text-slate-500">{tr("Đã nộp", "Submitted")}: <strong className="text-emerald-700">{submittedCount}</strong></span>
         </div>
       </div>

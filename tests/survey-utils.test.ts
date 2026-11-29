@@ -60,19 +60,19 @@ test("survey topic icons stay stable for common HR categories", () => {
   assert.equal(topicIcon("Unknown"), "📝")
 })
 
-test("response rate uses active employees, ignoring invited counts and API completion rate", () => {
+test("response rate uses actual invitations with a legacy employee-count fallback", () => {
   const item = survey({ responseCount: 4, invitedCount: 8 })
   assert.equal(surveyResponseCount(item), 4)
-  assert.equal(surveyResponseRate(item, undefined, 25), 16)
+  assert.equal(surveyResponseRate(item, undefined, 25), 50)
 
   const withoutAudience = survey({ responseCount: 5 })
   assert.equal(surveyResponseRate(withoutAudience, undefined, 25), 20)
 
   const apiResult = results({ responseCount: 7, invitedCount: 10, completionRate: 73 })
   assert.equal(surveyResponseCount(item, apiResult), 7)
-  assert.equal(surveyResponseRate(survey({ responseCount: 1, invitedCount: 1 }), undefined, 25).toFixed(1), "4.0")
-  assert.equal(surveyResponseRate(item, apiResult, 0), 0)
-  assert.equal(surveyResponseRate(item, apiResult, 25).toFixed(1), "28.0")
+  assert.equal(surveyResponseRate(survey({ responseCount: 1, invitedCount: 1 }), undefined, 25).toFixed(1), "100.0")
+  assert.equal(surveyResponseRate(item, apiResult, 0), 70)
+  assert.equal(surveyResponseRate(item, apiResult, 25).toFixed(1), "70.0")
 })
 
 test("average satisfaction score is weighted by category response count", () => {

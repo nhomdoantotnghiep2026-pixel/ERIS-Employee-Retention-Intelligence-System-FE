@@ -15,7 +15,7 @@ import { isChoiceConfig, topicIcon, topicLabel } from "./surveyUtils"
 type SurveyPreviewModalProps = {
   survey: SurveySummary & { questions: SurveyQuestion[] }
   categories: SurveyCategory[]
-  totalEmployees: number
+  invitedCount: number
   onClose: () => void
   onBack?: () => void
   pending?: boolean
@@ -26,7 +26,7 @@ type SurveyPreviewModalProps = {
 export function SurveyPreviewModal({
   survey,
   categories,
-  totalEmployees,
+  invitedCount,
   onClose,
   onBack,
   pending = false,
@@ -116,8 +116,8 @@ export function SurveyPreviewModal({
             <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
               <Users size={14} />
               {tr(
-                `Toàn bộ công ty · ${totalEmployees} nhân sự`,
-                `Entire company · ${totalEmployees} employees`,
+                `${invitedCount} nhân sự được mời`,
+                `${invitedCount} invited employees`,
               )}
             </p>
           </div>

@@ -4,12 +4,17 @@ import { CheckCircle2, Eye, Users, X } from "lucide-react"
 import { Button } from "../../components/ui"
 import { useLanguage } from "../../context/LanguageContext"
 import type {
+  ApiDepartment,
+  SurveyAudienceInput,
+  SurveyInvitation,
   SurveyAnswerConfig,
   SurveyCategory,
   SurveyQuestion,
   SurveyQuestionType,
   SurveySummary,
 } from "../../services/api"
+
+import { SurveyAudienceSelector } from "./SurveyAudienceSelector"
 
 import { SurveyDraftQuestionWizard } from "./SurveyQuestionWizards"
 import { surveyAreaClass, surveyControlClass, surveyStudioBody, surveyStudioFooter, surveyStudioQuestions, surveyStudioSettings, surveyStudioShell } from "./surveyStyles"
@@ -30,7 +35,13 @@ type SurveyDraftEditorProps = {
   survey: SurveySummary & { questions: SurveyQuestion[] }
   categories: SurveyCategory[]
   metadata: SurveyDraft
-  totalEmployees: number
+  invitedCount: number
+  audience: SurveyAudienceInput
+  audienceReady: boolean
+  onAudienceChange: (value: SurveyAudienceInput, count: number) => void
+  onAudienceReadyChange: (ready: boolean) => void
+  departments: ApiDepartment[]
+  unavailableInvitees: SurveyInvitation[]
   pending: boolean
   hidden: boolean
   error: string
@@ -60,7 +71,7 @@ export function SurveyDraftEditor({
   survey,
   categories,
   metadata,
-  totalEmployees,
+  invitedCount, audience, audienceReady, onAudienceChange, onAudienceReadyChange, departments, unavailableInvitees,
   pending,
   hidden,
   error,
@@ -201,6 +212,10 @@ export function SurveyDraftEditor({
   }
 
   const collectQuestions = () => {
+    if (!audienceReady || !invitedCount) {
+      setStudioError(tr("Chọn ít nhất một người nhận hợp lệ.", "Select at least one eligible recipient."))
+      return
+    }
     if (!metadata.title.trim() || duration === null) {
       setStudioError(tr("Nhập tiêu đề và khoảng ngày khảo sát hợp lệ.", "Enter a title and a valid survey date range."))
       return
@@ -385,13 +400,9 @@ export function SurveyDraftEditor({
               </label>
             </div>
 
-            <p className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-sm font-medium text-blue-800">
-              <Users size={16} />
-              {tr(
-                `Phạm vi: Toàn bộ công ty (${totalEmployees} nhân sự)`,
-                `Audience: Entire company (${totalEmployees} employees)`,
-              )}
-            </p>
+            <SurveyAudienceSelector value={audience} count={invitedCount} onChange={onAudienceChange}
+                onReadyChange={onAudienceReadyChange} departments={departments} surveyId={survey.id}
+                disabled={pending} unavailable={unavailableInvitees} />
           </section>
 
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -479,8 +490,8 @@ export function SurveyDraftEditor({
           <div>
             <p className="text-sm font-medium text-slate-600">
               {tr(
-                `Đang có: ${metadata.categoryIds.length} chủ đề · ${questions.length} câu hỏi (${standardCount} chuẩn · ${bankCount} bổ sung · ${customCount} tự tạo) · ${totalEmployees} nhân sự`,
-                `${metadata.categoryIds.length} topics · ${questions.length} questions (${standardCount} standard · ${bankCount} bank · ${customCount} custom) · ${totalEmployees} recipients`,
+                `Đang có: ${metadata.categoryIds.length} chủ đề · ${questions.length} câu hỏi (${standardCount} chuẩn · ${bankCount} bổ sung · ${customCount} tự tạo) · ${invitedCount} nhân sự`,
+                `${metadata.categoryIds.length} topics · ${questions.length} questions (${standardCount} standard · ${bankCount} bank · ${customCount} custom) · ${invitedCount} recipients`,
               )}
             </p>
             {studioError && (
@@ -497,14 +508,14 @@ export function SurveyDraftEditor({
             <Button
               type="button"
               variant="secondary"
-              disabled={pending || !metadata.title.trim() || !duration}
+              disabled={pending || !audienceReady || !metadata.title.trim() || !duration}
               onClick={() => submitStudio(false)}
             >
               💾 {tr("Lưu thay đổi bản nháp", "Save draft changes")}
             </Button>
             <Button
               type="button"
-              disabled={pending || !metadata.title.trim() || !duration}
+              disabled={pending || !audienceReady || !metadata.title.trim() || !duration}
               className="bg-gradient-to-r from-orange-600 to-red-600 text-white hover:from-orange-700 hover:to-red-700"
               onClick={() => submitStudio(true)}
             >

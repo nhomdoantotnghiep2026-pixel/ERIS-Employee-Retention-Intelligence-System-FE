@@ -64,11 +64,13 @@ export const surveyResponseCount = (
   result?: SurveyResults,
 ) => result?.responseCount ?? survey.responseCount ?? 0
 
-export const surveyResponseRate = (
-  survey: SurveySummary,
-  result?: SurveyResults,
-  totalEmployees = 0,
-) => totalEmployees > 0 ? (surveyResponseCount(survey, result) / totalEmployees) * 100 : 0
+export const surveyInvitedCount = (survey: SurveySummary, result?: SurveyResults, fallback = 0) =>
+  result?.invitedCount ?? survey.invitedCount ?? survey.targetAudienceCount ?? fallback
+
+export const surveyResponseRate = (survey: SurveySummary, result?: SurveyResults, totalEmployees = 0) => {
+  const invited = surveyInvitedCount(survey, result, totalEmployees)
+  return invited > 0 ? (surveyResponseCount(survey, result) / invited) * 100 : 0
+}
 
 export const progressTone = (rate: number) => {
   const reliable = rate >= 60
