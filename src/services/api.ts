@@ -1089,6 +1089,7 @@ export function updateUserRole(id: number, roleId: number) {
 }
 
 export interface ApiDepartment {
+  hasActiveEmployees?: boolean;
   id: number;
   code?: string;
   name: string;
@@ -1154,6 +1155,7 @@ export const POSITION_LEVELS = [
 ] as const;
 
 export interface ApiPosition {
+  hasActiveEmployees?: boolean;
   id: number;
   code: string;
   name: string;
@@ -1269,8 +1271,8 @@ export function importEmployees(file: File, choices: ImportInstitutionChoice[] =
   });
 }
 
-export interface WorkSchedule { id: number; name: string; shift_type: string | null; attendance_policy?: Record<string, number>; start_time: string; end_time: string; break_start: string | null; break_end: string | null; working_days: number[]; status: 'ACTIVE' | 'INACTIVE' }
-export type WorkScheduleInput = Omit<WorkSchedule, 'id' | 'attendance_policy'>;
+export interface WorkSchedule { is_referenced?: boolean; id: number; name: string; shift_type: string | null; attendance_policy?: Record<string, number>; start_time: string; end_time: string; break_start: string | null; break_end: string | null; working_days: number[]; status: 'ACTIVE' | 'INACTIVE' }
+export type WorkScheduleInput = Omit<WorkSchedule, 'id' | 'attendance_policy' | 'is_referenced'>;
 export interface ScheduleAssignment extends Omit<WorkSchedule, 'id'> { employee_id: number; work_schedule_id: number }
 export const listWorkSchedules = (signal?: AbortSignal) => request<{data: WorkSchedule[]}>('/work-schedules', {signal, cache: 'no-store'});
 export const createWorkSchedule = (input: WorkScheduleInput) => request<{data: WorkSchedule}>('/work-schedules', {method: 'POST', body: JSON.stringify(input)});

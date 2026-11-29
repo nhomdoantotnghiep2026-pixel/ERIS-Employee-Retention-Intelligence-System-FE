@@ -78,7 +78,7 @@ export function DepartmentPanel({ id, mode, headcount: providedHeadcount, onMode
   }, [id, routeMode, revision, setError, setMessage]);
 
   function switchModalMode(next: 'detail' | 'edit') {
-    if (!department || pending || next === mode) return;
+    if (!department || pending || next === mode || (next === 'edit' && department.hasActiveEmployees)) return;
     setName(department.name);
     setDescription(department.description || '');
     setStatus(department.status ?? 'ACTIVE');
@@ -88,7 +88,7 @@ export function DepartmentPanel({ id, mode, headcount: providedHeadcount, onMode
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!department || pending) return;
+    if (!department || pending || department.hasActiveEmployees) return;
     setError(''); setMessage('');
     if (!name.trim()) { setError('Enter a department name.'); nameInput.current?.focus(); return; }
     const deactivating = status === 'INACTIVE' && department.status !== 'INACTIVE';
@@ -117,6 +117,7 @@ export function DepartmentPanel({ id, mode, headcount: providedHeadcount, onMode
   const tabClass = (active: boolean) => `inline-flex min-h-10 items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${active ? 'bg-white text-orange-700 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`;
   return <Card className="overflow-hidden">
         <div className="border-b border-slate-100 p-5 sm:p-6">
+          {department?.hasActiveEmployees && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{language === 'vi' ? 'Phòng ban còn nhân sự hoạt động tham chiếu; không được sửa hoặc xóa.' : 'Active employees reference this department; editing and deletion are blocked.'}</p>}
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3"><span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-orange-50 text-orange-600"><Building2 size={24} /></span><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t(editing ? 'Edit department' : 'Department details')}</p><h1 className="mt-1 break-words text-xl font-bold text-slate-900">{department?.name || t('Departments')}</h1></div></div>
             {department && <div className="flex flex-wrap items-center justify-end gap-2"><span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold tabular-nums text-slate-700"><Users size={14} aria-hidden="true" />{headcount ?? '—'} {language === 'vi' ? 'nhân sự' : 'employees'}</span><span className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${department.status === 'INACTIVE' ? 'border-slate-200 bg-slate-100 text-slate-600' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>{t(department.status === 'INACTIVE' ? 'Department inactive' : 'Department active')}</span></div>}
@@ -124,7 +125,7 @@ export function DepartmentPanel({ id, mode, headcount: providedHeadcount, onMode
           {department && <nav aria-label={t('Department views')} className="mt-5 inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
             {onModeChange ? <>
               <button type="button" aria-pressed={!editing} disabled={pending} className={tabClass(!editing)} onClick={() => switchModalMode('detail')}><FileText size={16} />{t('View details')}</button>
-              <button type="button" aria-pressed={editing} disabled={pending} className={tabClass(editing)} onClick={() => switchModalMode('edit')}><Pencil size={16} />{t('Edit')}</button>
+              <button type="button" aria-pressed={editing} disabled={pending || department.hasActiveEmployees} className={tabClass(editing)} onClick={() => switchModalMode('edit')}><Pencil size={16} />{t('Edit')}</button>
             </> : <>{pending ? <span className={tabClass(false)}><FileText size={16} />{t('View details')}</span> : <Link to={`/departments/${department.id}`} aria-current={!editing ? 'page' : undefined} className={tabClass(!editing)}><FileText size={16} />{t('View details')}</Link>}
             <Link to={`/departments/${department.id}/edit`} aria-current={editing ? 'page' : undefined} className={tabClass(editing)}><Pencil size={16} />{t('Edit')}</Link></>}
           </nav>}
@@ -139,17 +140,17 @@ export function DepartmentPanel({ id, mode, headcount: providedHeadcount, onMode
               <div className="grid grid-cols-1">
               {(editing || onModeChange) && <form onSubmit={save} inert={!editing} className={`col-start-1 row-start-1 flex min-w-0 flex-col ${editing ? '' : 'invisible'}`}>
                 <div className="grid gap-5 pb-5 sm:grid-cols-2">
-                  <label className="text-sm font-medium text-slate-700">{t('Department name')} <span aria-hidden="true" className="text-red-600">*</span><input ref={nameInput} required maxLength={150} className={`${control} h-10`} disabled={pending} value={name} onChange={event => setName(event.target.value)} /></label>
+                  <label className="text-sm font-medium text-slate-700">{t('Department name')} <span aria-hidden="true" className="text-red-600">*</span><input ref={nameInput} required maxLength={150} className={`${control} h-10`} disabled={pending || department.hasActiveEmployees} value={name} onChange={event => setName(event.target.value)} /></label>
                   <label className="text-sm font-medium text-slate-700">{t('Department status')}
-                    <SelectControl className={`${control} h-10`} disabled={pending || department.status === 'INACTIVE'} value={status} onChange={event => setStatus(event.target.value === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE')}>
+                    <SelectControl className={`${control} h-10`} disabled={pending || department.hasActiveEmployees || department.status === 'INACTIVE'} value={status} onChange={event => setStatus(event.target.value === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE')}>
                       <option value="ACTIVE">{t('Department active')}</option>
                       <option value="INACTIVE">{t('Department inactive')}</option>
                     </SelectControl>
                     {department.status === 'INACTIVE' && <span className="mt-1 block text-xs text-slate-600">{language === 'vi' ? 'Hiện chưa hỗ trợ kích hoạt lại.' : 'Reactivation is currently unavailable.'}</span>}
                   </label>
-                  <label className="text-sm font-medium text-slate-700 sm:col-span-2">{t('Department description')}<textarea rows={2} className={`${control} min-h-[80px] resize-none py-2 leading-5`} disabled={pending} value={description} onChange={event => setDescription(event.target.value)} /></label>
+                  <label className="text-sm font-medium text-slate-700 sm:col-span-2">{t('Department description')}<textarea rows={2} className={`${control} min-h-[80px] resize-none py-2 leading-5`} disabled={pending || department.hasActiveEmployees} value={description} onChange={event => setDescription(event.target.value)} /></label>
                 </div>
-                <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><Button type="button" variant="secondary" disabled={pending} onClick={() => onModeChange ? switchModalMode('detail') : navigate(`/departments/${department.id}`)}>{t('Cancel')}</Button><Button type="submit" disabled={pending}>{t(pending ? 'Saving department...' : 'Save department')}</Button></div>
+                <div className="mt-auto flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4"><Button type="button" variant="secondary" disabled={pending} onClick={() => onModeChange ? switchModalMode('detail') : navigate(`/departments/${department.id}`)}>{t('Cancel')}</Button><Button type="submit" disabled={pending || department.hasActiveEmployees}>{t(pending ? 'Saving department...' : 'Save department')}</Button></div>
               </form>}
               {(!editing || onModeChange) && (
                 <div inert={editing} className={`col-start-1 row-start-1 flex min-w-0 flex-col ${editing ? 'invisible' : ''}`}>

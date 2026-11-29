@@ -193,7 +193,7 @@ export default function Positions() {
             <td className="w-px p-3"><div className="flex flex-nowrap gap-2">
               <TableButton size="sm" variant="outline" className="h-auto rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors border-slate-200 bg-white text-slate-700 hover:bg-slate-50" disabled={pending || loading} onClick={event => openPosition(position.id, 'detail', event.currentTarget)} aria-label={t('View position {name}', { name: position.name })}>{t('View details')}</TableButton>
               <TableButton size="sm" variant="outline" className="h-auto rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors border-slate-200 bg-white text-slate-700 hover:border-orange-300 hover:bg-white hover:text-orange-600" disabled={pending || loading} onClick={event => openPosition(position.id, 'edit', event.currentTarget)} aria-label={t('Edit position {name}', { name: position.name })}>{t('Edit')}</TableButton>
-              <TableButton size="sm" variant="outline" className="h-auto rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors border-red-100 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-600" disabled={pending || loading || position.status === 'INACTIVE'} onClick={() => void deactivate(position)} aria-label={t('Deactivate position {name}', { name: position.name })}>{t('Deactivate position')}</TableButton>
+              <TableButton size="sm" variant="outline" className="h-auto rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors border-red-100 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-600" disabled={pending || loading || position.hasActiveEmployees || position.status === 'INACTIVE'} onClick={() => void deactivate(position)} aria-label={t('Deactivate position {name}', { name: position.name })}>{t('Deactivate position')}</TableButton>
             </div></td>
           </tr>)}</motion.tbody>
           </AnimatePresence>
@@ -252,7 +252,7 @@ function PositionPanel({ id, mode, onModeChange, onPendingChange, onUpdated }: {
   onPendingChange?: (pending: boolean) => void;
   onUpdated?: (position: ApiPosition) => void;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const navigate = useNavigate();
   const editing = mode === 'edit';
   const [position, setPosition] = useState<ApiPosition | null>(null);
@@ -324,12 +324,11 @@ function PositionPanel({ id, mode, onModeChange, onPendingChange, onUpdated }: {
     setPending(true); onPendingChange?.(true);
     try {
       const updated = await updatePosition(position.id, {
-        name: name.trim(),
-        jobLevel: Number(jobLevel),
+        ...(!position.hasActiveEmployees ? { name: name.trim(), jobLevel: Number(jobLevel) } : {}),
         description: description.trim() || null,
       });
       if (onModeChange) {
-        setPosition(updated);
+        setPosition({ ...position, ...updated });
         setName(updated.name);
         setDescription(updated.description || '');
         setJobLevel(String(updated.jobLevel));
@@ -385,16 +384,17 @@ function PositionPanel({ id, mode, onModeChange, onPendingChange, onUpdated }: {
               <Button className="mt-3" variant="secondary" onClick={() => setRevision(value => value + 1)}>{t('Retry positions')}</Button>
             </div>
               : position && (editing ? <form onSubmit={save} className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+                {position.hasActiveEmployees && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2">{language === 'vi' ? 'Chức danh đang có nhân sự hoạt động sử dụng; chỉ được sửa mô tả.' : 'Only the description can be changed while active employees use this position.'}</p>}
                 {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800 sm:col-span-2">{t(error)}</p>}
                 <label className="text-sm font-medium text-slate-700">{t('Department')}
                   <input value={department} disabled className={`${createControl} h-10 text-slate-600`} />
                   {departmentError && <span role="alert" className="mt-1 block text-xs font-normal text-amber-700">{t('Could not load departments. Please try again.')} <button type="button" className="font-semibold underline" onClick={() => setRevision(value => value + 1)}>{t('Retry')}</button></span>}
                 </label>
                 <label className="text-sm font-medium text-slate-700">{t('Position name')} <span aria-hidden="true" className="text-red-600">*</span>
-                  <input ref={nameInput} required maxLength={150} value={name} disabled={pending} onChange={event => setName(event.target.value)} className={`${createControl} h-10`} />
+                  <input ref={nameInput} required maxLength={150} value={name} disabled={pending || position.hasActiveEmployees} onChange={event => setName(event.target.value)} className={`${createControl} h-10`} />
                 </label>
                 <label className="text-sm font-medium text-slate-700 sm:col-span-1">{t('Position level')}
-                  <SelectControl required value={jobLevel} disabled={pending} onChange={event => setJobLevel(event.target.value)} className={`${createControl} h-10`}>
+                  <SelectControl required value={jobLevel} disabled={pending || position?.hasActiveEmployees} onChange={event => setJobLevel(event.target.value)} className={`${createControl} h-10`}>
                     <option value="">{t('Select a position level.')}</option>
                     {POSITION_LEVELS.map(level => <option key={level.value} value={level.value}>{t(level.label)}</option>)}
                   </SelectControl>

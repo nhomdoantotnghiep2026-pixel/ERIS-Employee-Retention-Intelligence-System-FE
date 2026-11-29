@@ -47,8 +47,9 @@ function Time24Field({ label, value, onChange }: { label: string; value: string;
   </label>;
 }
 
-function ScheduleActions({ tr, onSettings, onDelete }: {
+function ScheduleActions({ tr, onSettings, onDelete, locked }: {
   tr: (vi: string, en: string) => string;
+  locked?: boolean;
   onSettings: () => void;
   onDelete: () => void;
 }) {
@@ -74,8 +75,8 @@ function ScheduleActions({ tr, onSettings, onDelete }: {
   return <div ref={menuRef} className={`relative self-end sm:self-auto ${open ? 'z-40' : 'z-0'}`}>
     <button type="button" aria-label={tr('Tùy chọn lịch', 'Schedule options')} aria-expanded={open} onClick={() => setOpen(value => !value)} className={`flex h-10 w-10 items-center justify-center rounded-full border transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 ${open ? 'border-orange-300 bg-orange-50 text-orange-700' : 'border-slate-300 text-slate-600 hover:border-orange-300 hover:bg-orange-50 hover:text-orange-700'}`}><MoreHorizontal size={19} /></button>
     <div role="menu" aria-hidden={!open} className={`absolute right-0 z-50 mt-2 w-64 origin-top-right rounded-xl border border-slate-200 bg-white p-2 shadow-xl transition-all duration-200 ease-out ${open ? 'visible translate-y-0 scale-100 opacity-100' : 'pointer-events-none invisible -translate-y-1 scale-[0.98] opacity-0'}`}>
-      <button role="menuitem" className="w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:bg-orange-50 focus-visible:text-orange-700 focus-visible:outline-none" onClick={() => { setOpen(false); onSettings(); }}>{tr('Sửa lịch làm việc', 'Edit work schedule')}</button>
-      <button role="menuitem" className="w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:bg-orange-50 focus-visible:text-orange-700 focus-visible:outline-none" onClick={() => { setOpen(false); onDelete(); }}>{tr('Xóa lịch', 'Delete schedule')}</button>
+      <button disabled={locked} title={locked ? tr("Ca đã có hồ sơ tham chiếu, không được sửa hoặc xóa.", "Referenced schedules cannot be edited or deleted.") : undefined} role="menuitem" className="disabled:opacity-50 disabled:cursor-not-allowed w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:bg-orange-50 focus-visible:text-orange-700 focus-visible:outline-none" onClick={() => { setOpen(false); onSettings(); }}>{tr('Sửa lịch làm việc', 'Edit work schedule')}</button>
+      <button disabled={locked} title={locked ? tr("Ca đã có hồ sơ tham chiếu, không được sửa hoặc xóa.", "Referenced schedules cannot be edited or deleted.") : undefined} role="menuitem" className="disabled:opacity-50 disabled:cursor-not-allowed w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:bg-orange-50 focus-visible:text-orange-700 focus-visible:outline-none" onClick={() => { setOpen(false); onDelete(); }}>{tr('Xóa lịch', 'Delete schedule')}</button>
     </div>
   </div>;
 }
@@ -214,7 +215,7 @@ export default function WorkSchedules() {
       <div className="mt-5 space-y-3">
         {loading ? <p className="py-8 text-center text-sm text-slate-600">{tr('Đang tải danh sách...', 'Loading schedules...')}</p> : visibleSchedules.length === 0 ? <p className="py-8 text-center text-sm text-slate-600">{tr('Không tìm thấy lịch phù hợp.', 'No matching schedules found.')}</p> : visibleSchedules.map(schedule => <article key={schedule.id} className="relative flex flex-col gap-4 rounded-md border border-slate-200/80 bg-white p-4 transition-all duration-200 focus-within:z-30 hover:z-30 hover:-translate-y-0.5 hover:border-orange-200 hover:shadow-md motion-reduce:transform-none sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-slate-900">{schedule.name}</h3><span className={`rounded-full border px-2.5 py-1 text-xs font-bold ${schedule.status === 'ACTIVE' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-100 text-slate-600'}`}>{schedule.status === 'ACTIVE' ? tr('Đang dùng', 'Active') : tr('Ngừng dùng', 'Inactive')}</span></div><p className="mt-2 text-sm text-slate-600">{schedule.shift_type || tr('Chưa có mã ca', 'No shift code')} · {schedule.start_time}–{schedule.end_time}</p><p className="mt-1 text-sm text-slate-600">{dayNames(schedule.working_days)}</p></div>
-          <ScheduleActions tr={tr} onSettings={() => setMetadata(schedule)} onDelete={() => { setError(''); setDeleteTarget(schedule); }} />
+          <ScheduleActions locked={schedule.is_referenced} tr={tr} onSettings={() => setMetadata(schedule)} onDelete={() => { setError(''); setDeleteTarget(schedule); }} />
         </article>)}
       </div></div></div>
     </Card>

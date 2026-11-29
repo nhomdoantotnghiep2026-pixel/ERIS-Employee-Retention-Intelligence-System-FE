@@ -1,3 +1,4 @@
+import { eventFilters, matchesEvent, needsAttendanceReview, type EventFilter } from "../utils/attendanceEventFilters";
 import { SelectControl } from "../components/ui/select-control"
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -39,18 +40,6 @@ const formatShortDate = (value: string) => {
     return `${day}/${month}/${year}`;
 };
 type PeriodPreset = "CURRENT_WEEK" | "PREVIOUS_WEEK" | "CURRENT_MONTH" | "CUSTOM";
-const eventFilters = ["ALL", "LATE", "EARLY", "OVERTIME", "ON_TIME", "ABSENT"] as const;
-type EventFilter = typeof eventFilters[number];
-function matchesEvent(row: ImportedAttendance, filter: EventFilter | "INCOMPLETE") {
-    if (filter === "ALL") return true;
-    if (row.record_status !== "ACTIVE") return false;
-    if (filter === "ABSENT") return row.attendance_status === "ABSENT";
-    if (filter === "LATE") return row.late_mins > 0;
-    if (filter === "EARLY") return row.early_mins > 0;
-    if (filter === "OVERTIME") return row.overtime_minutes > 0;
-    if (filter === "INCOMPLETE") return (!row.check_in || !row.check_out) && !["ABSENT", "HOLIDAY", "ON_LEAVE"].includes(row.attendance_status ?? "");
-    return Boolean(row.check_in && row.check_out && !row.late_mins && !row.early_mins);
-}
 async function loadAttendanceRange(filters: RecordFilters, own: boolean, signal: AbortSignal, firstLimit = 200) {
     const read = async (cancelled: boolean) => {
         const records: ImportedAttendance[] = [];
@@ -325,7 +314,7 @@ export default function AttendanceWorkspace({ own = false, }: {
     const officeMetrics = useMemo(() => filteredPeriodRows.reduce((metrics, row) => ({
         worked: metrics.worked + (Number(row.working_minutes) || 0),
         overtime: metrics.overtime + (Number(row.overtime_minutes) || 0),
-        review: metrics.review + Number(Boolean(row.late_mins || row.early_mins || matchesEvent(row, "INCOMPLETE"))),
+        review: metrics.review + Number(needsAttendanceReview(row)),
     }), { worked: 0, overtime: 0, review: 0 }), [filteredPeriodRows]);
     const filteredPreviousRows = departmentId
         ? previousPeriodRows.filter((row) => String(employeeByCode.get(row.employee_code)?.departmentId || "") ===
@@ -402,7 +391,7 @@ export default function AttendanceWorkspace({ own = false, }: {
             { label: tr("Tỷ lệ đúng giờ", "Punctuality rate"), value: punctuality === null ? "—" : `${punctuality.toFixed(1)}%`, detail: previousOnTimeRate === null ? tr("Chưa có đối chiếu kỳ trước", "No previous period comparison") : tr(`Kỳ trước: ${previousOnTimeRate.toFixed(1)}%`, `Previous period: ${previousOnTimeRate.toFixed(1)}%`), tone: "from-orange-50 to-white", Icon: Clock3 },
             { label: tr("Tổng giờ làm việc", "Total working hours"), value: tr(`${(officeMetrics.worked / 60).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} giờ`, `${(officeMetrics.worked / 60).toLocaleString("en-US", { maximumFractionDigits: 1 })} h`), detail: tr("Giờ làm & tăng ca được ghi riêng", "Working hours and overtime are tracked separately"), tone: "from-emerald-50 to-white", Icon: CalendarCheck2 },
             { label: tr("Quỹ giờ tăng ca", "Overtime"), value: `${(officeMetrics.overtime / 60).toFixed(1)}h OT`, detail: tr("Theo giờ tăng ca đã ghi nhận", "Based on recorded overtime"), tone: "from-violet-50 to-white", Icon: BarChart3 },
-            { label: tr("Trường hợp cần rà soát", "Records to review"), value: officeMetrics.review, detail: tr("Đi trễ, về sớm hoặc thiếu lượt quẹt", "Late, early or missing punch"), tone: "from-amber-50 to-white", Icon: AlertTriangle },
+            { label: tr("Trường hợp cần rà soát", "Records to review"), value: officeMetrics.review, detail: tr("Đi trễ, về sớm hoặc vắng mặt", "Late, early or absent"), tone: "from-amber-50 to-white", Icon: AlertTriangle },
         ].map(({ label, value, detail, tone, Icon }) => <Card key={label} className={`bg-gradient-to-br ${tone} p-4 shadow-sm sm:p-5`}>
           <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold text-slate-600">{label}</p><p className="mt-2 text-2xl font-bold tabular-nums text-slate-950">{loading ? "—" : value}</p><p className="mt-1 text-xs text-slate-600">{detail}</p></div><Icon className="size-5 shrink-0 text-slate-500" aria-hidden="true" /></div>
         </Card>)}
@@ -646,8 +635,8 @@ export default function AttendanceWorkspace({ own = false, }: {
           </div>
         </div>
         <div className="mb-3 flex flex-wrap gap-2">
-          {eventFilters.map((event, i) => <button key={event} type="button" aria-pressed={eventFilter === event} onClick={() => { setEventFilter(event); setOffset(0); }} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${eventFilter === event ? event === "ABSENT" ? "border-red-600 bg-red-600 text-white" : "border-slate-900 bg-slate-900 text-white" : ["border-slate-200 bg-slate-50 text-slate-700", "border-amber-200 bg-amber-50 text-amber-900", "border-orange-200 bg-orange-50 text-orange-900", "border-violet-200 bg-violet-50 text-violet-900", "border-emerald-200 bg-emerald-50 text-emerald-900", "border-red-200 bg-red-50 text-red-700"][i]}`}>
-            {[tr("Tất cả", "All"), tr("Đi trễ", "Late"), tr("Về sớm", "Early"), tr("Tăng ca", "Overtime"), tr("Đúng giờ", "On time"), tr("Vắng mặt", "Absent")][i]} ({eventCounts[i]})
+          {eventFilters.map((event, i) => <button key={event} type="button" aria-pressed={eventFilter === event} onClick={() => { setEventFilter(event); setOffset(0); }} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${eventFilter === event ? event === "ABSENT" ? "border-red-600 bg-red-600 text-white" : "border-slate-900 bg-slate-900 text-white" : ["border-slate-200 bg-slate-50 text-slate-700", "border-amber-200 bg-amber-50 text-amber-900", "border-orange-200 bg-orange-50 text-orange-900", "border-amber-300 bg-amber-100 text-amber-950", "border-violet-200 bg-violet-50 text-violet-900", "border-emerald-200 bg-emerald-50 text-emerald-900", "border-red-200 bg-red-50 text-red-700"][i]}`}>
+            {[tr("Tất cả", "All"), tr("Đi trễ", "Late"), tr("Về sớm", "Early"), tr("Vừa đi trễ vừa về sớm", "Late and early"), tr("Tăng ca", "Overtime"), tr("Đúng giờ", "On time"), tr("Vắng mặt", "Absent")][i]} ({eventCounts[i]})
           </button>)}
         </div>
         {loading ? (<p role="status">{tr("Đang tải…", "Loading…")}</p>) : (<>
