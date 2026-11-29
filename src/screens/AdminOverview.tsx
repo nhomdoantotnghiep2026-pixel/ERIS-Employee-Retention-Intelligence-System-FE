@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Clock3,
   FileUp,
-  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
@@ -375,9 +374,8 @@ export default function AdminOverview() {
                       <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
                       {u.status === "ACTIVE"
                         ? tr("Hoạt động", "Active")
-                        : tr("Chờ kích hoạt", "Pending")}
+                        : u.status === "INACTIVE" ? tr("Đã khóa", "Inactive") : tr("Chờ kích hoạt", "Pending")}
                     </span>
-                    <MoreHorizontal className="size-4 shrink-0 text-slate-500" />
                   </li>
                 ))}
               </ul>

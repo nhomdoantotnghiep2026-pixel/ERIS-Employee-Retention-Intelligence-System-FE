@@ -1270,12 +1270,13 @@ export function importEmployees(file: File, choices: ImportInstitutionChoice[] =
 }
 
 export interface WorkSchedule { id: number; name: string; shift_type: string | null; attendance_policy?: Record<string, number>; start_time: string; end_time: string; break_start: string | null; break_end: string | null; working_days: number[]; status: 'ACTIVE' | 'INACTIVE' }
-export type WorkScheduleInput = Omit<WorkSchedule, 'id'>;
+export type WorkScheduleInput = Omit<WorkSchedule, 'id' | 'attendance_policy'>;
 export interface ScheduleAssignment extends Omit<WorkSchedule, 'id'> { employee_id: number; work_schedule_id: number }
 export const listWorkSchedules = (signal?: AbortSignal) => request<{data: WorkSchedule[]}>('/work-schedules', {signal, cache: 'no-store'});
 export const createWorkSchedule = (input: WorkScheduleInput) => request<{data: WorkSchedule}>('/work-schedules', {method: 'POST', body: JSON.stringify(input)});
 export const createIndividualSchedule = (input: WorkScheduleInput & {employee_id: number}) => request('/work-schedules/individual', {method: 'POST', body: JSON.stringify(input)});
 export const updateWorkSchedule = (id: number, input: Partial<WorkScheduleInput>) => request('/work-schedules/' + id, {method: 'PATCH', body: JSON.stringify(input)});
+export const deleteWorkSchedule = (id: number) => request<{data: {id: number}}>('/work-schedules/' + id, {method: 'DELETE'});
 export const listScheduleAssignments = (employeeId: number) => request<{data: ScheduleAssignment[]}>('/employees/' + employeeId + '/schedule-assignments', {cache: 'no-store'});
 export const assignWorkSchedule = (employeeId: number, input: {work_schedule_id: number}) => request('/employees/' + employeeId + '/work-schedule', {method: 'PUT', body: JSON.stringify(input)});
 export const deleteScheduleAssignment = (employeeId: number, id: number) => request('/employees/' + employeeId + '/schedule-assignments/' + id, {method: 'DELETE'});

@@ -8,11 +8,10 @@ import { FilterMenu } from "../components/ui/filter-menu";
 import { SelectControl } from "../components/ui/select-control";
 import { useLanguage } from "../context/LanguageContext";
 import { listAuditLogs, getAuditLog, getApiErrorMessage, type AuditLogEntry, type AuditLogDetail } from "../services/api";
-import { downloadTextFile, toCsv } from "../utils/demoActions";
 import { auditDateMatches } from "../utils/auditDateFilter";
 import { employeeDate } from "../utils/employeeDates";
 
-import { auditAction, auditActions, auditDiff, auditFieldName, auditFields, fieldKey, normalizeAuditText as normalize, type AuditAction } from "../utils/auditPresentation";
+import { auditReasonText, auditAction, auditActions, auditDiff, auditFieldName, auditFields, fieldKey, normalizeAuditText as normalize, type AuditAction } from "../utils/auditPresentation";
 
 const badges = {
   CREATE: [Plus, "border-emerald-200 bg-emerald-50 text-emerald-700"],
@@ -130,17 +129,12 @@ export default function AdminAuditLogs() {
   const open = (entry: AuditLogEntry, button: HTMLButtonElement) => {
     trigger.current = button; setDetail(null); setDetailError(""); setSelected(entry);
   };
-  function exportLogs() {
-    downloadTextFile("audit-log.csv", toCsv(filtered.map(entry => ({
-      id: entry.id, createdAt: entry.createdAt, userId: entry.userId, fullName: entry.actor?.fullName ?? "",
-      email: entry.actor?.email ?? "", action: entry.action, entityType: entry.entityType, entityId: entry.entityId,
-    }))), "text/csv;charset=utf-8");
-  }
+
 
   return <AppShell breadcrumb={["System", "Activity"]}>
     <SectionHeader title={t("System audit logs")} description={tr("Tra cứu thao tác hệ thống và đối chiếu thay đổi theo từng sự kiện.", "Find system activity and review changes by event.")}>
-      <Button variant="outline" disabled={loading || Boolean(error) || invalidRange || !filtered.length} onClick={exportLogs}>{tr("Xuất kết quả lọc", "Export filtered results")}</Button>
     </SectionHeader>
+    <p className="mb-3 text-sm text-slate-600">{tr("Entity ID là ID bản ghi bị tác động trong bảng tương ứng; không phải mã tài khoản người thực hiện. User ID là người thực hiện thao tác.", "Entity ID identifies the affected record in its table; User ID identifies the actor.")}</p>
     <Card className="overflow-hidden p-0">
       <div className="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(14rem,1.8fr)_1fr_1fr_1fr_auto]">
         <label className="flex h-10 min-w-0 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 focus-within:ring-2 focus-within:ring-orange-500/40">
@@ -297,6 +291,7 @@ const isEmptyAuditValue = (value: unknown) => value == null || (typeof value ===
 
 function AuditValue({ value, field, vi, survey, tr }: { value: unknown; field: string; vi: boolean; survey: boolean; tr: Translate }) {
   if (isEmptyAuditValue(value)) return <span className="text-sm italic text-slate-600">{value === undefined ? tr("(Chưa có dữ liệu)", "(No data yet)") : tr("(Trống)", "(Empty)")}</span>;
+  if (fieldKey(field) === 'emailsent' && typeof value === 'boolean') return <span>{value ? tr('Đã gửi email thông báo.', 'Notification email was sent.') : tr('Không gửi email thông báo trong thao tác này.', 'No notification email was sent for this action.')}</span>;
   if (typeof value === "boolean") return <span>{value ? tr("Có", "Yes") : tr("Không", "No")}</span>;
   if (typeof value === "number") return <span>{value}</span>;
   if (typeof value === "string") {
@@ -309,7 +304,7 @@ function AuditValue({ value, field, vi, survey, tr }: { value: unknown; field: s
       const date = new Date(value.length === 10 ? value + "T00:00:00Z" : /(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : value + "+07:00");
       if (Number.isFinite(date.getTime())) return <span>{value.length === 10 ? shortDate.format(date) : `${shortTime.format(date)} · ${shortDate.format(date)}`}</span>;
     }
-    return <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{value}</span>;
+    return <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{auditReasonText(value,vi)}</span>;
   }
   if (Array.isArray(value)) return value.length
     ? <ul className="list-disc space-y-1 pl-4">{value.map((item, index) => <li key={index}><AuditValue value={item} field={field} vi={vi} survey={survey} tr={tr} /></li>)}</ul>
@@ -335,12 +330,18 @@ function AuditChanges({ detail, tr, vi }: { detail: AuditLogDetail; tr: Translat
     </p>}
     {fields.map(item => {
       const label = auditFieldName(item.field, item.index, survey, vi);
+      if (fieldKey(item.field) === 'context') return <article key={item.field} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+        <h4 className="text-sm font-semibold text-slate-900">{label}</h4>
+        <p className="text-xs leading-5 text-slate-600">{tr('Thông tin giải thích nguồn thực hiện và việc gửi email. Đây không phải trường của hồ sơ bị chỉnh sửa. Mã đợt thao tác dùng để tìm các sự kiện cùng đợt.', 'This explains how the action originated and whether an email was sent. It is not an edited profile field. The batch reference links events from the same operation.')}</p>
+        {item.before !== undefined && <div className="rounded-md border border-slate-200 bg-white p-3"><p className="mb-2 text-xs font-semibold text-slate-600">{tr('Thông tin trước đó', 'Previous action information')}</p><AuditValue value={item.before} field={item.field} vi={vi} survey={survey} tr={tr}/></div>}
+        <div className="rounded-md border border-slate-200 bg-white p-3"><AuditValue value={item.after} field={item.field} vi={vi} survey={survey} tr={tr}/></div>
+      </article>;
       const created = isCreate && item.after !== undefined;
       const changed = created || item.changed;
       const badge = created ? "bg-emerald-100 text-emerald-800" : changed ? "bg-amber-100 text-amber-800" : "border border-slate-200/60 bg-slate-100 text-slate-600";
       return <article key={item.field} className={`space-y-2 rounded-xl border p-3.5 ${changed ? "border-amber-300 bg-amber-50/25 shadow-xs" : "border-slate-200/60 bg-white"}`}>
         <header className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="text-sm font-semibold text-slate-900">{label}</h4>
+          <h4 className="text-sm font-semibold text-slate-900">{!isCreate && item.changed && !["context","reason","auditreason"].includes(fieldKey(item.field)) ? tr(`Cập nhật ${label.toLocaleLowerCase()}`, `Update ${label.toLocaleLowerCase()}`) : label}</h4>
           <span className={`rounded px-2 py-0.5 text-[11px] font-medium ${badge}`}>
             {created ? tr("+ Khởi tạo mới", "+ Initialized") : changed ? tr("Đã thay đổi", "Changed") : tr("Không thay đổi", "Unchanged")}
           </span>

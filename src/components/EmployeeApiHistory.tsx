@@ -28,6 +28,7 @@ const metadataClass = 'text-[14px] font-normal leading-5 text-slate-600';
 const badgeClass = 'inline-flex min-h-8 items-center rounded-full border border-orange-100 bg-orange-50 px-3 py-1 text-[14px] font-medium leading-5 text-orange-700';
 const historyCardClass = 'relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 pl-5 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-orange-200 hover:shadow-md';
 const subsectionIconClass = 'flex size-9 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 ring-1 ring-orange-100';
+const jobLevelNames: Record<number,string> = {1:'Entry',2:'Junior',3:'Intermediate',4:'Senior',5:'Expert / Leadership'};
 const educationLevels = ['High School', 'Bachelor', 'Master', 'PhD'];
 
 export function EmployeeApiHistory({ employeeId, employeeEmail, dateOfBirth, own = false, editable = false, initialEducations = [] }: {
@@ -93,7 +94,7 @@ export function EmployeeApiHistory({ employeeId, employeeEmail, dateOfBirth, own
         if (controller.signal.aborted) return;
         if (educationResult.status === 'fulfilled') setEducation(educationResult.value.data);
         else setEducationError(getApiErrorMessage(educationResult.reason, 'Could not load employee education.'));
-        if (historyResult.status === 'fulfilled') setHistory(historyResult.value.data);
+        if (historyResult.status === 'fulfilled') setHistory([...historyResult.value.data].sort((a,b)=>a.startDate.localeCompare(b.startDate)||a.id-b.id));
         else setHistoryError(getApiErrorMessage(historyResult.reason, 'Could not load employee job history.'));
       })
       .finally(() => {
@@ -242,8 +243,8 @@ export function EmployeeApiHistory({ employeeId, employeeEmail, dateOfBirth, own
     {editPermissionError && <p role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-900">{t(editPermissionError)}</p>}
     {notice && <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900">{t(notice)}</p>}
     {!loading && <>
-      <div className="mt-5 grid items-stretch gap-5 lg:grid-cols-12">
-      <section className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 lg:col-span-4">
+      <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
+      <section className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className={subsectionIconClass}>
@@ -255,7 +256,7 @@ export function EmployeeApiHistory({ employeeId, employeeEmail, dateOfBirth, own
         </div>
         {educationError && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-800">{t(educationError)}</p>}
         {educationError ? null : education.length === 0 ? <p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-7 text-center text-sm text-slate-500">{t('No active education records.')}</p>
-          : <div className="mt-4 grid flex-1 auto-rows-fr gap-4">{education.map(row => <article key={row.id} className={historyCardClass}>
+          : <div className="mt-4 grid content-start gap-3">{education.map(row => <article key={row.id} className={historyCardClass}>
             <span className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-orange-400 to-orange-600" aria-hidden="true" />
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
@@ -314,7 +315,7 @@ export function EmployeeApiHistory({ employeeId, employeeEmail, dateOfBirth, own
       </form>}
       </section>
 
-      <section className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5 lg:col-span-8">
+      <section className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-slate-50/50 p-4 sm:p-5">
         <div className="flex items-center gap-2.5">
           <span className={subsectionIconClass}>
             <BriefcaseBusiness size={18} aria-hidden="true" />
@@ -323,9 +324,13 @@ export function EmployeeApiHistory({ employeeId, employeeEmail, dateOfBirth, own
         </div>
         {historyError && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-800">{t(historyError)}</p>}
         {historyError ? null : history.length === 0 ? <p className="mt-4 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-7 text-center text-sm text-slate-500">{t('No job history records.')}</p>
-          : <div className="mt-4 grid flex-1 auto-rows-fr gap-4 md:grid-cols-2">{history.map(row => <article key={row.id} className={historyCardClass}>
+          : <div className="mt-4 grid content-start gap-3">{history.map(row => <article key={row.id} className={historyCardClass}>
             <span className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-orange-400 to-orange-600" aria-hidden="true" />
-            <h4 className={cardTitleClass}>{t(row.positionName || '—')}</h4>
+            <h4 className={cardTitleClass}>{t(row.positionName || '—')}</h4><div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="rounded-md border border-violet-100 bg-violet-50 px-2 py-1 text-xs font-semibold text-violet-800">{language === 'vi' ? 'Cấp bậc' : 'Job level'} · {row.jobLevel != null ? jobLevelNames[row.jobLevel] ?? (language === 'vi' ? 'Chưa xác định' : 'Unknown') : (language === 'vi' ? 'Chưa có dữ liệu' : 'Not recorded')}</span>
+              {row.changeType === 'HIRE' && <span className="rounded-md bg-orange-50 px-2 py-1 text-xs font-semibold text-orange-800">{language === 'vi' ? 'Vị trí khi vào làm' : 'Initial position'}</span>}
+              {row.changeType === 'PROMOTION' && <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">{language === 'vi' ? 'Thăng chức' : 'Promotion'}</span>}
+            </div>
             <p className={`${metadataClass} mt-2 break-words [overflow-wrap:anywhere]`}>{t(row.departmentName || '—')}</p>
             <p className={`${metadataClass} mt-2 inline-flex items-center gap-1.5`}><CalendarDays className="size-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />{formatDate(row.startDate)} – {row.endDate ? formatDate(row.endDate) : t('Present')}</p>
           </article>)}</div>}

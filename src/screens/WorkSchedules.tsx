@@ -5,17 +5,17 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { ChevronDown, ChevronUp, MoreHorizontal, Plus, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 import { AppShell } from '../components/AppShell';
 import ScheduleImportSettings from '../components/ScheduleImportSettings';
-import { Button, Card, SectionHeader } from '../components/ui';
+import { Button, Card, SectionHeader, ConfirmationDialog } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
 import {
   createWorkSchedule,
+  deleteWorkSchedule,
   getApiErrorMessage,
   listWorkSchedules,
-  updateWorkSchedule,
   type WorkSchedule,
   type WorkScheduleInput,
 } from '../services/api';
-import { validScheduleTimeline } from '../utils/scheduleTimeline';
+import { validScheduleDefinition } from '../utils/scheduleTimeline';
 
 const days = [
   [1, 'Thứ hai', 'Monday'], [2, 'Thứ ba', 'Tuesday'], [3, 'Thứ tư', 'Wednesday'],
@@ -47,10 +47,10 @@ function Time24Field({ label, value, onChange }: { label: string; value: string;
   </label>;
 }
 
-function ScheduleActions({ tr, onSettings, onRename }: {
+function ScheduleActions({ tr, onSettings, onDelete }: {
   tr: (vi: string, en: string) => string;
   onSettings: () => void;
-  onRename: () => void;
+  onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -74,8 +74,8 @@ function ScheduleActions({ tr, onSettings, onRename }: {
   return <div ref={menuRef} className={`relative self-end sm:self-auto ${open ? 'z-40' : 'z-0'}`}>
     <button type="button" aria-label={tr('Tùy chọn lịch', 'Schedule options')} aria-expanded={open} onClick={() => setOpen(value => !value)} className={`flex h-10 w-10 items-center justify-center rounded-full border transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500 ${open ? 'border-orange-300 bg-orange-50 text-orange-700' : 'border-slate-300 text-slate-600 hover:border-orange-300 hover:bg-orange-50 hover:text-orange-700'}`}><MoreHorizontal size={19} /></button>
     <div role="menu" aria-hidden={!open} className={`absolute right-0 z-50 mt-2 w-64 origin-top-right rounded-xl border border-slate-200 bg-white p-2 shadow-xl transition-all duration-200 ease-out ${open ? 'visible translate-y-0 scale-100 opacity-100' : 'pointer-events-none invisible -translate-y-1 scale-[0.98] opacity-0'}`}>
-      <button role="menuitem" className="w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:bg-orange-50 focus-visible:text-orange-700 focus-visible:outline-none" onClick={() => { setOpen(false); onSettings(); }}>{tr('Cấu hình chấm công nâng cao', 'Advanced attendance settings')}</button>
-      <button role="menuitem" className="w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:bg-orange-50 focus-visible:text-orange-700 focus-visible:outline-none" onClick={() => { setOpen(false); onRename(); }}>{tr('Đổi tên', 'Rename')}</button>
+      <button role="menuitem" className="w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:bg-orange-50 focus-visible:text-orange-700 focus-visible:outline-none" onClick={() => { setOpen(false); onSettings(); }}>{tr('Sửa lịch làm việc', 'Edit work schedule')}</button>
+      <button role="menuitem" className="w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:bg-orange-50 focus-visible:text-orange-700 focus-visible:outline-none" onClick={() => { setOpen(false); onDelete(); }}>{tr('Xóa lịch', 'Delete schedule')}</button>
     </div>
   </div>;
 }
@@ -87,6 +87,7 @@ export default function WorkSchedules() {
   const [form, setForm] = useState<WorkScheduleInput>(initialSchedule);
   const [createOpen, setCreateOpen] = useState(false);
   const [metadata, setMetadata] = useState<WorkSchedule | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<WorkSchedule | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useAutoDismissState();
@@ -160,17 +161,20 @@ export default function WorkSchedules() {
 
   async function create(event: FormEvent) {
     event.preventDefault();
+    const shiftCode=(form.shift_type??'').normalize('NFKC').trim().toUpperCase();
+    if (!/^[A-Z0-9][A-Z0-9_-]{0,49}$/.test(shiftCode)) { setError(tr('Mã ca phải gồm 1–50 chữ, số, gạch dưới hoặc gạch ngang.', 'Shift code must contain 1–50 letters, digits, underscores or hyphens.')); return; }
     if (!form.working_days.length) { setError(tr('Vui lòng chọn ít nhất một ngày làm việc.', 'Select at least one working day.')); return; }
-    if (!validScheduleTimeline(form.start_time, form.end_time, form.break_start, form.break_end)) {
+    if (!validScheduleDefinition(form.start_time, form.end_time, form.break_start, form.break_end)) {
       setError(tr('Giờ làm việc hoặc giờ nghỉ chưa hợp lệ.', 'Work or break times are invalid.')); return;
     }
-    const saved = await run(() => createWorkSchedule({ ...form, name: form.name.trim(), shift_type: form.shift_type?.trim() || null }), tr('Đã tạo lịch làm việc.', 'Work schedule created.'));
+    const saved = await run(() => createWorkSchedule({ ...form, name: form.name.trim(), shift_type: shiftCode }), tr('Đã tạo lịch làm việc.', 'Work schedule created.'));
     if (saved) { setForm(initialSchedule); setCreateOpen(false); }
   }
 
-  async function rename(schedule: WorkSchedule) {
-    const name = window.prompt(tr('Nhập tên lịch mới', 'Enter a new schedule name'), schedule.name)?.trim();
-    if (name && name !== schedule.name) await run(() => updateWorkSchedule(schedule.id, { name }), tr('Đã đổi tên lịch.', 'Schedule renamed.'));
+  async function removeSchedule() {
+    if (!deleteTarget || busy) return;
+    await run(() => deleteWorkSchedule(deleteTarget.id), tr('Đã xóa lịch làm việc.', 'Work schedule deleted.'));
+    setDeleteTarget(null); // expose any server conflict message on the page
   }
 
   const dayNames = (values: number[]) => values.map(value => {
@@ -186,7 +190,7 @@ export default function WorkSchedules() {
     {error && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</div>}
     {notice && <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">{notice}</div>}
 
-    {metadata && <div className="mb-5"><ScheduleImportSettings schedule={metadata} onClose={() => setMetadata(null)} onSaved={() => { setMetadata(null); setRevision(value => value + 1); }} /></div>}
+    {metadata && <div className="mb-5"><ScheduleImportSettings key={metadata.id} schedule={metadata} onClose={() => setMetadata(null)} onSaved={() => { setMetadata(null); setRevision(value => value + 1); }} /></div>}
 
     <div className="space-y-5">
     <Card className="min-w-0 p-5 sm:p-6">
@@ -210,20 +214,24 @@ export default function WorkSchedules() {
       <div className="mt-5 space-y-3">
         {loading ? <p className="py-8 text-center text-sm text-slate-600">{tr('Đang tải danh sách...', 'Loading schedules...')}</p> : visibleSchedules.length === 0 ? <p className="py-8 text-center text-sm text-slate-600">{tr('Không tìm thấy lịch phù hợp.', 'No matching schedules found.')}</p> : visibleSchedules.map(schedule => <article key={schedule.id} className="relative flex flex-col gap-4 rounded-md border border-slate-200/80 bg-white p-4 transition-all duration-200 focus-within:z-30 hover:z-30 hover:-translate-y-0.5 hover:border-orange-200 hover:shadow-md motion-reduce:transform-none sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-bold text-slate-900">{schedule.name}</h3><span className={`rounded-full border px-2.5 py-1 text-xs font-bold ${schedule.status === 'ACTIVE' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-100 text-slate-600'}`}>{schedule.status === 'ACTIVE' ? tr('Đang dùng', 'Active') : tr('Ngừng dùng', 'Inactive')}</span></div><p className="mt-2 text-sm text-slate-600">{schedule.shift_type || tr('Chưa có mã ca', 'No shift code')} · {schedule.start_time}–{schedule.end_time}</p><p className="mt-1 text-sm text-slate-600">{dayNames(schedule.working_days)}</p></div>
-          <ScheduleActions tr={tr} onSettings={() => setMetadata(schedule)} onRename={() => rename(schedule)} />
+          <ScheduleActions tr={tr} onSettings={() => setMetadata(schedule)} onDelete={() => { setError(''); setDeleteTarget(schedule); }} />
         </article>)}
       </div></div></div>
     </Card>
     </div>
 
     <AnimatePresence>
-    {createOpen && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-labelledby="create-schedule-title" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setCreateOpen(false); }}><motion.div initial={{ opacity: 0, scale: 0.96, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 8 }} transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }} className="w-full max-w-2xl"><Card className="max-h-[90vh] overflow-y-auto p-5 sm:p-6"><div className="flex items-start justify-between gap-4"><div><h2 id="create-schedule-title" className="text-xl font-bold text-slate-900">{tr('Tạo lịch làm việc', 'Create work schedule')}</h2><p className="mt-1 text-sm text-slate-600">{tr('Tạo lịch dùng chung, sau đó gán cho nhân viên ở màn hình chính.', 'Create a shared schedule, then assign it from the main screen.')}</p></div><button type="button" aria-label={tr('Đóng', 'Close')} className="flex size-10 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-orange-500" onClick={() => setCreateOpen(false)}><X size={20} /></button></div>
-      <form className="mt-5 space-y-4" onSubmit={create}><div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-semibold text-slate-700">{tr('Tên lịch', 'Schedule name')}<input autoFocus required className={fieldClass} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></label><label className="text-sm font-semibold text-slate-700">{tr('Mã ca', 'Shift code')}<input required className={fieldClass} value={form.shift_type || ''} onChange={event => setForm({ ...form, shift_type: event.target.value })} placeholder={tr('Ví dụ: DAY', 'Example: DAY')} /></label><Time24Field label={tr('Giờ bắt đầu (24 giờ)', 'Start time (24-hour)')} value={form.start_time} onChange={value => setForm({ ...form, start_time: value })} /><Time24Field label={tr('Giờ kết thúc (24 giờ)', 'End time (24-hour)')} value={form.end_time} onChange={value => setForm({ ...form, end_time: value })} /></div>
+    {createOpen && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" role="dialog" aria-modal="true" aria-labelledby="create-schedule-title" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setCreateOpen(false); }}><motion.div initial={{ opacity: 0, scale: 0.96, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: 8 }} transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }} className="w-full max-w-2xl"><Card className="max-h-[90vh] overflow-y-auto p-5 sm:p-6"><div className="flex items-start justify-between gap-4"><div><h2 id="create-schedule-title" className="text-xl font-bold text-slate-900">{tr('Tạo lịch làm việc', 'Create work schedule')}</h2><p className="mt-1 text-sm text-slate-600">{tr('Mã ca được đối chiếu khi nhập hồ sơ nhân sự và chấm công.', 'Shift codes are matched when importing employee profiles and attendance.')}</p></div><button type="button" aria-label={tr('Đóng', 'Close')} className="flex size-10 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-orange-500" onClick={() => setCreateOpen(false)}><X size={20} /></button></div>
+      <form className="mt-5 space-y-4" onSubmit={create}><div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-semibold text-slate-700">{tr('Tên lịch', 'Schedule name')}<input autoFocus required maxLength={150} className={fieldClass} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></label><label className="text-sm font-semibold text-slate-700">{tr('Mã ca', 'Shift code')}<input required maxLength={50} className={fieldClass} value={form.shift_type || ''} onChange={event => setForm({ ...form, shift_type: event.target.value })} placeholder={tr('Ví dụ: DAY', 'Example: DAY')} /></label><Time24Field label={tr('Giờ bắt đầu (24 giờ)', 'Start time (24-hour)')} value={form.start_time} onChange={value => setForm({ ...form, start_time: value })} /><Time24Field label={tr('Giờ kết thúc (24 giờ)', 'End time (24-hour)')} value={form.end_time} onChange={value => setForm({ ...form, end_time: value })} /></div>
         <label className="flex items-center gap-2 text-sm font-semibold text-slate-700"><input type="checkbox" checked={form.break_start !== null} onChange={event => setForm({ ...form, break_start: event.target.checked ? '12:00' : null, break_end: event.target.checked ? '13:00' : null })} />{tr('Có giờ nghỉ giữa ca', 'Include a break')}</label>
         {form.break_start !== null && <div className="grid gap-4 sm:grid-cols-2"><Time24Field label={tr('Bắt đầu nghỉ (24 giờ)', 'Break starts (24-hour)')} value={form.break_start} onChange={value => setForm({ ...form, break_start: value })} /><Time24Field label={tr('Kết thúc nghỉ (24 giờ)', 'Break ends (24-hour)')} value={form.break_end || ''} onChange={value => setForm({ ...form, break_end: value })} /></div>}
         <fieldset><legend className="text-sm font-semibold text-slate-700">{tr('Ngày làm việc', 'Working days')}</legend><div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-7">{days.map(day => { const selected = form.working_days.includes(day[0]); const shortLabel = tr(day[0] === 7 ? 'CN' : `T${day[0] + 1}`, day[2].slice(0, 3)); return <button type="button" key={day[0]} aria-label={tr(day[1], day[2])} aria-pressed={selected} onClick={() => setForm({ ...form, working_days: selected ? form.working_days.filter(value => value !== day[0]) : [...form.working_days, day[0]] })} className={`min-h-11 rounded-md border px-2 py-2 text-sm font-semibold transition-all duration-150 active:scale-[0.97] ${selected ? 'border-orange-300 bg-orange-50 text-orange-700 shadow-sm' : 'border-slate-200 bg-white text-slate-600 hover:border-orange-200 hover:bg-orange-50/50'}`}>{shortLabel}</button>; })}</div></fieldset>
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>{tr('Hủy', 'Cancel')}</Button><Button type="submit" disabled={busy}>{tr('Tạo lịch', 'Create schedule')}</Button></div>
       </form></Card></motion.div></motion.div>}
     </AnimatePresence>
+    <ConfirmationDialog open={Boolean(deleteTarget)} title={tr('Xóa lịch làm việc', 'Delete work schedule')}
+      description={tr(`Xóa lịch “${deleteTarget?.name ?? ''}”? Chỉ xóa được khi không có hồ sơ nhân viên hoặc chấm công tham chiếu.`, `Delete “${deleteTarget?.name ?? ''}”? Employee and attendance references must be absent.`)}
+      confirmLabel={busy ? tr('Đang xóa…', 'Deleting…') : tr('Xóa lịch', 'Delete schedule')} cancelLabel={tr('Hủy', 'Cancel')} tone="danger"
+      onCancel={() => { if (!busy) setDeleteTarget(null); }} onConfirm={() => { void removeSchedule(); }} />
   </AppShell></MotionConfig>;
 }

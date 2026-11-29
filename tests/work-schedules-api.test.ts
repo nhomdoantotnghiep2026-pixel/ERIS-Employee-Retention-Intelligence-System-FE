@@ -16,6 +16,13 @@ test('work schedule calls use the BE contract and preserve errors', async () => 
     await api.createWorkSchedule(schedule);
     assert.equal(calls.at(-1)!.url, '/api/work-schedules');
     assert.deepEqual(JSON.parse(String(calls.at(-1)!.init?.body)), schedule);
+    await api.updateWorkSchedule(7, { ...schedule, end_time: '18:00', break_start: null, break_end: null });
+    assert.equal(calls.at(-1)!.init?.method, 'PATCH');
+    assert.deepEqual(JSON.parse(String(calls.at(-1)!.init?.body)), {...schedule,end_time:'18:00',break_start:null,break_end:null});
+    await api.deleteWorkSchedule(7);
+    assert.equal(calls.at(-1)!.url, '/api/work-schedules/7');
+    assert.equal(calls.at(-1)!.init?.method, 'DELETE');
+    assert.equal(calls.at(-1)!.init?.body, undefined);
     await api.createIndividualSchedule({ ...schedule, employee_id: 5 });
     assert.equal(calls.at(-1)!.url, '/api/work-schedules/individual');
     assert.deepEqual(JSON.parse(String(calls.at(-1)!.init?.body)), { ...schedule, employee_id: 5 });

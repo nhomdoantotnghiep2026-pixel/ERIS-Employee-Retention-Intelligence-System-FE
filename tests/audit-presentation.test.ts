@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { auditAction, auditDiff, auditFieldName } from "../src/utils/auditPresentation.ts";
+import { auditReasonText, auditAction, auditDiff, auditFieldName } from "../src/utils/auditPresentation.ts";
 
 test("audit actions group aliases under one localized action", () => {
   assert.equal(auditAction("DEACTIVATE"), auditAction("Vô hiệu hóa"));
@@ -19,7 +19,7 @@ test("audit diff preserves unchanged fields and ignores object key order", () =>
   assert.equal(auditFieldName("status", 0, true, true), "Trạng thái khảo sát");
   assert.equal(auditFieldName("created_at", 0, true, true), "Thời gian tạo bản ghi");
   assert.equal(auditFieldName("createdBy", 0, true, true), "Người tạo bản ghi");
-  assert.equal(auditFieldName("internalValue", 2, false, true), "Trường dữ liệu 3");
+  assert.equal(auditFieldName("internalValue", 2, false, true), "internal Value");
 });
 
 test("audit diff keeps all initialized fields including null, empty and zero values", () => {
@@ -27,4 +27,22 @@ test("audit diff keeps all initialized fields including null, empty and zero val
   assert.equal(fields.length, 4);
   assert.ok(fields.every(field => field.changed && field.before === undefined));
   assert.deepEqual(fields.map(field => field.after), ["New survey", "", null, 0]);
+});
+
+test('audit labels identify changed business fields and explain old account synchronization codes', () => {
+  assert.equal(auditFieldName('full_name',0,false,true),'Họ và tên');
+  assert.equal(auditFieldName('address',0,false,true),'Địa chỉ');
+  assert.equal(auditFieldName('phone',0,false,true),'Số điện thoại');
+  assert.equal(auditFieldName('_context',0,false,true),'Thông tin về thao tác');
+  assert.equal(auditFieldName('reason',0,false,true),'Lý do thao tác');
+  assert.match(auditReasonText('USER_REQUESTED_SYNC_WITH_INACTIVE_EMPLOYEE',true),/hồ sơ nhân viên đã ngừng hoạt động/);
+});
+
+test('action context uses meaningful batch and email labels and explains sample-account setup', () => {
+  assert.equal(auditFieldName('batch',0,false,true),'Mã đợt thao tác (để tra cứu)');
+  assert.equal(auditFieldName('emailSent',0,false,true),'Gửi email thông báo');
+  assert.equal(auditFieldName('_context',0,false,false),'About this action');
+  assert.equal(auditReasonText('USER_REQUESTED_DEMO_ACCOUNT_SETUP',true),'Chuẩn bị tài khoản cho bộ dữ liệu mẫu theo yêu cầu.');
+  assert.equal(auditReasonText('USER_REQUESTED_DEMO_ACCOUNT_SETUP',false),'Accounts prepared for the sample dataset as requested.');
+  assert.equal(auditReasonText('Unknown source',true),'Unknown source');
 });

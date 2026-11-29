@@ -14,6 +14,7 @@ const names: Record<string, [string, string]> = {
 function display(value: unknown, key: string, text: Text): string {
   if(value == null || value === '') return '—';
   if(typeof value === 'string' && ['dateOfBirth','hireDate'].includes(key) && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value.split('-').reverse().join('/');
+  if(['job_level','jobLevel','positionLevel'].includes(key)) return ({1:'Entry',2:'Junior',3:'Intermediate',4:'Senior',5:'Expert / Leadership'} as Record<string,string>)[String(value)] ?? String(value);
   if(key === 'currentSalary' && Number.isFinite(Number(value))) return new Intl.NumberFormat('vi-VN').format(Number(value));
   if(key === 'gender') {
     if(value === 'MALE') return text('Nam','Male');
@@ -37,7 +38,7 @@ export default function EmployeeImportPreviewCard({row, choices, onChoose, text}
   const count = Math.max(degrees.length, ...reviews.map(r => r.educationIndex + 1), 0);
   const field = row.issue?.field;
   const fields = Object.entries(employee).filter(([key,value]) => !['fullName','employeeCode','employee_code'].includes(key) && !(key === 'educations' && Array.isArray(value)));
-  return <article aria-labelledby={`import-row-${row.row}`} className={`min-w-0 rounded-lg border p-4 ${tone}`}>
+  return <article aria-labelledby={`import-row-${row.row}`} className={`min-w-0 rounded-lg border p-3 ${tone}`}>
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">{text('Dòng','Row')} {row.row}</span>
@@ -48,7 +49,7 @@ export default function EmployeeImportPreviewCard({row, choices, onChoose, text}
         {failed || needsReview ? <AlertTriangle size={14} aria-hidden="true"/> : <CheckCircle2 size={14} aria-hidden="true"/>}{status}
       </span>
     </header>
-    <dl className="my-3 grid grid-cols-2 gap-x-4 gap-y-2 border-y border-slate-100 py-3 md:grid-cols-3">
+    <dl className="my-2 grid grid-cols-1 gap-x-4 gap-y-2 border-y border-slate-100 py-2 sm:grid-cols-2 md:grid-cols-3">
       {fields.map(([key,value]) => <div key={key} className={`min-w-0 ${field === key ? 'rounded-md bg-red-100/70 p-1.5' : ''}`}>
         <dt className="text-xs text-slate-600">{names[key] ? text(...names[key]) : key}</dt>
         <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm text-slate-800 [overflow-wrap:anywhere]">{display(value,key,text)}</dd>
