@@ -98,5 +98,7 @@ test("attendance dashboard uses operational KPIs, area trend and review actions"
   assert.match(source, /workHoursArea/)
   assert.match(source, /<Area type="monotone"/)
   assert.match(source, /initials\(item\.fullName\)/)
-  assert.match(source, /Gửi nhắc nhở/)
+  assert.doesNotMatch(source, /Gửi nhắc nhở/)
+  assert.match(source, /<AttendanceReviewDrawer/)
+  assert.match(source, /setReviewEmployee\(item\)/)
 })

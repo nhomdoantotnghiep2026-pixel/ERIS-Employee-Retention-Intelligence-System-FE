@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import {
   AlertTriangle,
@@ -19,6 +19,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts"
+import AttendanceReviewDrawer, {type AttendanceReviewEmployee} from '../components/AttendanceReviewDrawer'
 import { AppShell } from "../components/AppShell"
 import { Button, Card, SectionHeader } from "../components/ui"
 import { useLanguage } from "../context/LanguageContext"
@@ -66,6 +67,9 @@ export default function AttendanceDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [revision, setRevision] = useState(0)
+  const [reviewEmployee,setReviewEmployee]=useState<AttendanceReviewEmployee|null>(null)
+  const reviewTrigger=useRef<HTMLButtonElement|null>(null)
+
 
   useEffect(() => {
     const controller = new AbortController()
@@ -332,11 +336,12 @@ export default function AttendanceDashboard() {
               <Users size={20} className="text-orange-600" aria-hidden="true" />
             </div>
             {overview.attention.length ? (
-              <div className="overflow-x-auto"><table className="w-full min-w-[860px] text-left text-sm"><thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-600"><tr><th className="px-5 py-3">{tr("Nhân viên", "Employee")}</th><th className="px-5 py-3">{tr("Số ngày phát sinh", "Affected days")}</th><th className="px-5 py-3">{tr("Đi muộn", "Late")}</th><th className="px-5 py-3">{tr("Về sớm", "Early leave")}</th><th className="px-5 py-3">{tr("Tổng lệch", "Total variance")}</th><th className="px-5 py-3">{tr("Thao tác", "Actions")}</th></tr></thead><tbody>{overview.attention.map((item) => <tr key={item.employeeCode} className="border-t border-slate-100"><td className="px-5 py-3"><div className="flex items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-orange-700">{initials(item.fullName)}</span><span><strong className="block text-slate-950">{item.fullName}</strong><span className="text-xs font-medium text-slate-600">{item.employeeCode}</span></span></div></td><td className="px-5 py-3 font-semibold tabular-nums text-slate-700">{item.occurrences}</td><td className="px-5 py-3 tabular-nums text-amber-800">{item.late} {tr("phút", "min")}</td><td className="px-5 py-3 tabular-nums text-amber-800">{item.early} {tr("phút", "min")}</td><td className="px-5 py-3"><strong className="block tabular-nums text-slate-950">{item.late + item.early} {tr("phút", "min")}</strong><div className="mt-1.5 h-1.5 w-28 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500" style={{ width: `${((item.late + item.early) / maxVariance) * 100}%` }} /></div></td><td className="px-5 py-3"><div className="flex gap-2"><Link to={`/employees/${item.employeeId}`}><Button size="sm" variant="secondary">{tr("Xem chi tiết", "View details")}</Button></Link><Button size="sm" variant="secondary" disabled title={tr("Chức năng gửi nhắc nhở cần API thông báo từ backend.", "Reminder delivery requires a backend notification API.")}>{tr("Gửi nhắc nhở", "Send reminder")}</Button></div></td></tr>)}</tbody></table></div>
+              <div className="overflow-x-auto"><table className="w-full min-w-[860px] text-left text-sm"><thead className="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-600"><tr><th className="px-5 py-3">{tr("Nhân viên", "Employee")}</th><th className="px-5 py-3">{tr("Số ngày phát sinh", "Affected days")}</th><th className="px-5 py-3">{tr("Đi muộn", "Late")}</th><th className="px-5 py-3">{tr("Về sớm", "Early leave")}</th><th className="px-5 py-3">{tr("Tổng lệch", "Total variance")}</th><th className="px-5 py-3">{tr("Thao tác", "Actions")}</th></tr></thead><tbody>{overview.attention.map((item) => <tr key={item.employeeCode} className="border-t border-slate-100"><td className="px-5 py-3"><div className="flex items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-orange-100 text-xs font-bold text-orange-700">{initials(item.fullName)}</span><span><strong className="block text-slate-950">{item.fullName}</strong><span className="text-xs font-medium text-slate-600">{item.employeeCode}</span></span></div></td><td className="px-5 py-3 font-semibold tabular-nums text-slate-700">{item.occurrences}</td><td className="px-5 py-3 tabular-nums text-amber-800">{item.late} {tr("phút", "min")}</td><td className="px-5 py-3 tabular-nums text-amber-800">{item.early} {tr("phút", "min")}</td><td className="px-5 py-3"><strong className="block tabular-nums text-slate-950">{item.late + item.early} {tr("phút", "min")}</strong><div className="mt-1.5 h-1.5 w-28 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500" style={{ width: `${((item.late + item.early) / maxVariance) * 100}%` }} /></div></td><td className="px-5 py-3"><div className="flex gap-2"><Button size="sm" variant="secondary" onClick={event=>{reviewTrigger.current=event.currentTarget;setReviewEmployee(item);}}>{tr("Xem chi tiết", "View details")}</Button></div></td></tr>)}</tbody></table></div>
             ) : <p className="p-6 text-sm text-slate-600">{tr("Không có trường hợp đi muộn hoặc về sớm trong khoảng lọc.", "No late or early-leave cases in this range.")}</p>}
           </Card>
         </div>
       )}
+      {reviewEmployee && <AttendanceReviewDrawer key={`${reviewEmployee.employeeId}:${range.from}:${range.to}`} employee={reviewEmployee} from={range.from} to={range.to} trigger={reviewTrigger.current} onClose={()=>setReviewEmployee(null)}/>}
     </AppShell>
   )
 }

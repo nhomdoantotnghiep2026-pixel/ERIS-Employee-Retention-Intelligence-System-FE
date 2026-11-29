@@ -386,3 +386,6 @@ aside[aria-label="Main navigation"] nav > div > button {
     @apply font-sans;
   }
 }
+
+/* Sidebar search uses the containing control as its focus indicator. */
+.sidebar-search-input:focus-visible { outline: none; box-shadow: none; }

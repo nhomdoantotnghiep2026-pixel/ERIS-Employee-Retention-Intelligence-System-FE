@@ -145,13 +145,13 @@ export function EmployeeImportGrid({ preview, choices, summary, uploading, text,
     <Dialog.Root open={detail !== null} onOpenChange={open => { if (!open) setDetail(null); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[90] bg-slate-950/50"/>
-        <Dialog.Content onCloseAutoFocus={event => { event.preventDefault(); detailTrigger.current?.focus(); }} className="fixed inset-y-0 right-0 z-[91] flex w-full max-w-xl animate-in flex-col bg-white shadow-2xl motion-safe:slide-in-from-right duration-200">
+        <Dialog.Content onCloseAutoFocus={event => { event.preventDefault(); detailTrigger.current?.focus(); }} className="fixed left-1/2 top-1/2 z-[91] flex max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl bg-white shadow-2xl duration-200">
           <header className="flex shrink-0 items-center justify-between border-b border-slate-200 p-4">
             <Dialog.Title className="font-semibold text-slate-900">{text('Chi tiết dòng Excel', 'Excel row details')} {detail?.row}</Dialog.Title>
             <Dialog.Close asChild><Button type="button" variant="ghost" size="icon" aria-label={text('Đóng chi tiết', 'Close details')}><X/></Button></Dialog.Close>
           </header>
           <Dialog.Description className="sr-only">{text('Thông tin hồ sơ và đối chiếu trường học.', 'Profile fields and institution matching.')}</Dialog.Description>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">{detail && <EmployeeImportPreviewCard row={detail} choices={choices} onChoose={onChoose} text={text}/>}</div>
+          <div className="min-h-0 overflow-y-auto p-3 sm:p-4">{detail && <EmployeeImportPreviewCard row={detail} choices={choices} onChoose={onChoose} text={text}/>}</div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
