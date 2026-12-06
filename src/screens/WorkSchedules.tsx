@@ -8,10 +8,13 @@ import ScheduleImportSettings from '../components/ScheduleImportSettings';
 import { Button, Card, SectionHeader, ConfirmationDialog } from '../components/ui';
 import { useLanguage } from '../context/LanguageContext';
 import {
+  assignWorkSchedule,
   createWorkSchedule,
   deleteWorkSchedule,
   getApiErrorMessage,
+  listEmployeeProfiles,
   listWorkSchedules,
+  type EmployeeProfile,
   type WorkSchedule,
   type WorkScheduleInput,
 } from '../services/api';
@@ -87,6 +90,9 @@ export default function WorkSchedules() {
   const [schedules, setSchedules] = useState<WorkSchedule[]>([]);
   const [form, setForm] = useState<WorkScheduleInput>(initialSchedule);
   const [createOpen, setCreateOpen] = useState(false);
+  const [assignmentEmployees, setAssignmentEmployees] = useState<EmployeeProfile[] | null>(null);
+  const [assignmentEmployee, setAssignmentEmployee] = useState('');
+  const [assignmentSchedule, setAssignmentSchedule] = useState('');
   const [metadata, setMetadata] = useState<WorkSchedule | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkSchedule | null>(null);
   const [loading, setLoading] = useState(true);
@@ -192,6 +198,51 @@ export default function WorkSchedules() {
     {notice && <div role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">{notice}</div>}
 
     {metadata && <div className="mb-5"><ScheduleImportSettings key={metadata.id} schedule={metadata} onClose={() => setMetadata(null)} onSaved={() => { setMetadata(null); setRevision(value => value + 1); }} /></div>}
+
+    {assignmentEmployees === null ? <Button className="mb-5" variant="secondary" disabled={busy} onClick={async () => {
+      setBusy(true);
+      setError('');
+      try {
+        const {data} = await listEmployeeProfiles({employmentStatus: 'ACTIVE', limit: Number.MAX_SAFE_INTEGER});
+        setAssignmentEmployees(data);
+      } catch (reason) {
+        setError(getApiErrorMessage(reason, tr('Không tải được danh sách nhân sự.', 'Unable to load employees.')));
+      } finally { setBusy(false); }
+    }}>{tr('Gán ca thường lệ', 'Assign regular shift')}</Button> : <Card className="mb-5 max-w-2xl p-5">
+      <form className="space-y-4" onSubmit={async event => {
+        event.preventDefault();
+        if (!assignmentEmployee || !assignmentSchedule) return;
+        const saved = await run(() => assignWorkSchedule(Number(assignmentEmployee), {work_schedule_id: Number(assignmentSchedule)}), tr('Đã lưu ca thường lệ.', 'Regular shift saved.'));
+        if (saved) {
+          setAssignmentEmployees(null);
+          setAssignmentEmployee('');
+          setAssignmentSchedule('');
+        }
+      }}>
+        <h2 className="font-bold text-slate-900">{tr('Gán ca thường lệ', 'Assign regular shift')}</h2>
+        <label className="block text-sm font-semibold text-slate-700">{tr('Nhân sự', 'Employee')}
+          <SelectControl className={fieldClass} required disabled={busy} value={assignmentEmployee} onChange={event => {
+            const id = event.target.value;
+            setAssignmentEmployee(id);
+            const current = assignmentEmployees.find(employee => employee.id === Number(id))?.workScheduleId;
+            setAssignmentSchedule(schedules.some(schedule => schedule.id === current && schedule.status === 'ACTIVE') ? String(current) : '');
+          }}>
+            <option value="">{tr('Chọn nhân sự', 'Select employee')}</option>
+            {assignmentEmployees.map(employee => <option key={employee.id} value={employee.id}>{employee.employeeCode} · {employee.fullName}</option>)}
+          </SelectControl>
+        </label>
+        <label className="block text-sm font-semibold text-slate-700">{tr('Ca làm việc', 'Work shift')}
+          <SelectControl className={fieldClass} required disabled={busy} value={assignmentSchedule} onChange={event => setAssignmentSchedule(event.target.value)}>
+            <option value="">{tr('Chọn ca', 'Select shift')}</option>
+            {schedules.filter(schedule => schedule.status === 'ACTIVE').map(schedule => <option key={schedule.id} value={schedule.id}>{schedule.shift_type} · {schedule.name}</option>)}
+          </SelectControl>
+        </label>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => { setAssignmentEmployees(null); setAssignmentEmployee(''); setAssignmentSchedule(''); }}>{tr('Hủy', 'Cancel')}</Button>
+          <Button type="submit" disabled={busy || !assignmentEmployee || !assignmentSchedule}>{tr('Lưu ca', 'Save shift')}</Button>
+        </div>
+      </form>
+    </Card>}
 
     <div className="space-y-5">
     <Card className="min-w-0 p-5 sm:p-6">

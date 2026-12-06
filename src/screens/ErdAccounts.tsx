@@ -6,16 +6,22 @@ import { Button as AccountButton } from '../components/ui/button';
 import { useEffect, useRef, useState } from 'react';
 import { AppShell } from '../components/AppShell';
 import { Button, Card, ConfirmationDialog, SectionHeader } from '../components/ui';
-import { ApiError, createUser, getApiErrorMessage, getUserById, listUsers, updateUserStatus, type ApiUser } from '../services/api';
+import { ApiError, createUser, getApiErrorMessage, getUserById, listUsers, updateUserStatus, type ApiUser, type ApiUserListResponse } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 import { useAutoDismissFeedback } from '../hooks/useAutoDismissState';
 
 const CREATE_ROLE_OPTIONS = [{ id: 2, name: 'HR' }];
 const control = 'mt-2 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm';
+let initialDirectory: { token: string; loadedAt: number; result: ApiUserListResponse } | undefined;
 
 export default function ErdAccounts() {
   const { t, language } = useLanguage();
   const [searchParams] = useSearchParams();
+  const token = sessionStorage.getItem('eris-access-token');
+  const [cachedDirectory] = useState(() => {
+    if (initialDirectory?.token !== token || (initialDirectory && Date.now() - initialDirectory.loadedAt > 60_000)) initialDirectory = undefined;
+    return searchParams.get('status') === 'IN_PROCESS' ? undefined : initialDirectory?.result;
+  });
   const tr = (vi: string, en: string) => language === 'vi' ? vi : en;
   const roleLabel = (role?: ApiUser['role'], id?: number) => {
     const name = typeof role === 'string' ? role : role?.name;
@@ -23,7 +29,7 @@ export default function ErdAccounts() {
     return t(labels[name || ''] || name || 'Role') + (!name && id ? ` #${id}` : '');
   };
   const statusLabel = (status: string) => t(({ ACTIVE: 'Active', INACTIVE: 'Inactive', IN_PROCESS: 'In process' } as Record<string, string>)[status] || status);
-  const [users, setUsers] = useState<ApiUser[]>([]);
+  const [users, setUsers] = useState<ApiUser[]>(cachedDirectory?.data ?? []);
   const [query, setQuery] = useState('');
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
@@ -31,16 +37,15 @@ export default function ErdAccounts() {
   const [roleId, setRoleId] = useState(2);
   const [confirmLock, setConfirmLock] = useState<{ user: ApiUser; next: 'ACTIVE' | 'INACTIVE' } | null>(null);
   const [details, setDetails] = useState<ApiUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cachedDirectory);
   const [directoryUnavailable, setDirectoryUnavailable] = useState(false);
   const { error, message, setError, setMessage } = useAutoDismissFeedback();
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState('');
   const [filterRoleId, setFilterRoleId] = useState<number | undefined>();
   const [filterStatus, setFilterStatus] = useState(() => searchParams.get('status') === 'IN_PROCESS' ? 'IN_PROCESS' : '');
-  const [roleCounts, setRoleCounts] = useState<{ hr: number; employee: number } | null>(null);
-  const [countRevision, setCountRevision] = useState(0);
-  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, hasMore: false });
+  const [roleCounts, setRoleCounts] = useState(cachedDirectory?.roleCounts);
+  const [pagination, setPagination] = useState(cachedDirectory?.pagination ?? { page: 1, limit: 10, total: 0, hasMore: false });
   const [showCreate, setShowCreate] = useState(false);
   const [busy, setBusy] = useState(false);
   const listRevision = useRef(0);
@@ -48,20 +53,12 @@ export default function ErdAccounts() {
   const detailTrigger = useRef<HTMLElement | null>(null);
   const detailRevision = useRef(0);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void Promise.all([listUsers({ roleId: 2, limit: 1 }, controller.signal), listUsers({ roleId: 3, limit: 1 }, controller.signal)])
-      .then(([hr, employee]) => { if (!controller.signal.aborted) setRoleCounts({ hr: hr.pagination.total, employee: employee.pagination.total }); })
-      .catch(() => { if (!controller.signal.aborted) setRoleCounts(null); });
-    return () => controller.abort();
-  }, [countRevision]);
-
-  async function refreshUsers() {
+  async function refreshUsers(background = false) {
     listRequest.current?.abort();
     const controller = new AbortController();
     listRequest.current = controller;
     const revision = ++listRevision.current;
-    setLoading(true);
+    setLoading(!background);
     setError('');
     try {
       const result = await listUsers({ page, limit: 10, search: query, roleId: filterRoleId, status: filterStatus || undefined }, controller.signal);
@@ -69,12 +66,20 @@ export default function ErdAccounts() {
       setDirectoryUnavailable(false);
       setUsers(result.data);
       setPagination(result.pagination);
+      setRoleCounts(result.roleCounts);
+      if (token && token === sessionStorage.getItem('eris-access-token') && page === 1 && !query && !filterRoleId && !filterStatus) {
+        initialDirectory = {token, result, loadedAt: Date.now()};
+      }
     }
     catch (cause) { if (!controller.signal.aborted && revision === listRevision.current) { setUsers([]); setDirectoryUnavailable(cause instanceof ApiError && cause.code === 'USER_DIRECTORY_UNAVAILABLE'); setError(getApiErrorMessage(cause, 'Không tải được danh sách tài khoản. Vui lòng thử tải lại.')); } }
     finally { if (revision === listRevision.current) setLoading(false); }
   }
 
-  useEffect(() => { void refreshUsers(); return () => { listRevision.current++; listRequest.current?.abort(); }; }, [page, query, filterRoleId, filterStatus]);
+  useEffect(() => {
+    const background = Boolean(cachedDirectory && page === 1 && !query && !filterRoleId && !filterStatus && pagination === cachedDirectory.pagination);
+    void refreshUsers(background);
+    return () => { listRevision.current++; listRequest.current?.abort(); };
+  }, [page, query, filterRoleId, filterStatus, token]);
 
   function openCreate() {
     setShowCreate(true);
@@ -86,7 +91,7 @@ export default function ErdAccounts() {
     event.preventDefault(); if (busy) return;
     if (!fullName.trim()) { setError(t('Please enter a full name.')); return; }
     setBusy(true); setError(''); setMessage('');
-    try { const created = await createUser({ email: email.trim(), fullName: fullName.trim(), hireDate, roleId }); setDetails(created); setCountRevision(value => value + 1); setEmail(''); setFullName(''); setHireDate(''); setShowCreate(false); if (!directoryUnavailable) await refreshUsers(); if (created.emailDelivery === 'FAILED') setError('Đã tạo tài khoản nhưng không gửi được email. Không tạo lại tài khoản; vui lòng liên hệ quản trị viên.'); else setMessage('Đã tạo tài khoản HR.'); }
+    try { const created = await createUser({ email: email.trim(), fullName: fullName.trim(), hireDate, roleId }); initialDirectory = undefined; setDetails(created); setEmail(''); setFullName(''); setHireDate(''); setShowCreate(false); if (!directoryUnavailable) await refreshUsers(); if (created.emailDelivery === 'FAILED') setError('Đã tạo tài khoản nhưng không gửi được email. Không tạo lại tài khoản; vui lòng liên hệ quản trị viên.'); else setMessage('Đã tạo tài khoản HR.'); }
     catch (cause) { setError(getApiErrorMessage(cause, 'Tạo tài khoản thất bại. Vui lòng kiểm tra thông tin và thử lại.')); }
     finally { setBusy(false); }
   }
@@ -118,6 +123,7 @@ export default function ErdAccounts() {
     setError(''); setMessage('');
     try {
       const updated = await updateUserStatus(user.id, next);
+      initialDirectory = undefined;
       setDetails(current => current?.id === updated.id ? { ...current, ...updated } : current);
       await refreshUsers();
       setMessage(next === 'ACTIVE' ? tr('Đã mở khóa tài khoản.', 'Account unlocked.') : tr('Đã khóa tài khoản.', 'Account locked.'));

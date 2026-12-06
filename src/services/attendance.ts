@@ -63,6 +63,7 @@ export interface PreviewRow {
   employee_code: string
   full_name?: string
   shift_type: string
+  assigned_shift_type?: string
   check_in: string | null
   check_out: string | null
   work_date?: string

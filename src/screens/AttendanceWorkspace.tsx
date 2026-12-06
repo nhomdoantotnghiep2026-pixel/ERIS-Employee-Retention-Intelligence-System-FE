@@ -40,16 +40,15 @@ const formatShortDate = (value: string) => {
     return `${day}/${month}/${year}`;
 };
 type PeriodPreset = "CURRENT_WEEK" | "PREVIOUS_WEEK" | "CURRENT_MONTH" | "CUSTOM";
-async function loadAttendanceRange(filters: RecordFilters, own: boolean, signal: AbortSignal, firstLimit = 200) {
+async function loadAttendanceRange(filters: RecordFilters, own: boolean, signal: AbortSignal) {
     const read = async (cancelled: boolean) => {
         const records: ImportedAttendance[] = [];
-        let limit = firstLimit;
+        const limit = 200;
         for (let offset = 0; ; offset = records.length) {
             const query = { ...filters, limit, offset };
             const response = cancelled ? await fetchCancelledAttendance(query, signal) : await fetchAttendance(query, own, signal);
             records.push(...response.data);
             if (response.data.length < (response.limit || limit)) return records;
-            limit = 200;
         }
     };
     if (!own && filters.record_status === "CANCEL") return read(true);
@@ -116,7 +115,7 @@ export default function AttendanceWorkspace({ own = false, }: {
         setLoading(true);
         setError("");
         setRows([]);
-        void loadAttendanceRange(filters, own, c.signal, pageSize)
+        void loadAttendanceRange(filters, own, c.signal)
             .then((response) => {
             if (!c.signal.aborted)
                 setRows(response);
@@ -170,6 +169,19 @@ export default function AttendanceWorkspace({ own = false, }: {
         if (own)
             return;
         const controller = new AbortController();
+        void Promise.allSettled([
+            listEmployeeProfiles({ page: 1, limit: 1000, employmentStatus: "ACTIVE" }, controller.signal),
+            listDepartments(controller.signal, { limit: 1000 }),
+        ]).then(([employeeResult, departmentResult]) => {
+            if (controller.signal.aborted) return;
+            if (employeeResult.status === "fulfilled") setEmployees(employeeResult.value.data);
+            if (departmentResult.status === "fulfilled") setDepartments(departmentResult.value.data);
+        });
+        return () => controller.abort();
+    }, [own, revision]);
+    useEffect(() => {
+        if (own) return;
+        const controller = new AbortController();
         const from = filters.from || defaultPeriod.from;
         const to = filters.to || defaultPeriod.to;
         const start = new Date(`${from}T00:00:00`);
@@ -179,25 +191,14 @@ export default function AttendanceWorkspace({ own = false, }: {
         previousEnd.setDate(previousEnd.getDate() - 1);
         const previousStart = new Date(previousEnd);
         previousStart.setDate(previousStart.getDate() - span + 1);
-        void Promise.allSettled([
-            listEmployeeProfiles({ page: 1, limit: 1000, employmentStatus: "ACTIVE" }, controller.signal),
-            listDepartments(controller.signal, { limit: 1000 }),
-            loadAttendanceRange({
-                from: isoDate(previousStart),
-                to: isoDate(previousEnd),
-                record_status: "ACTIVE",
-            }, false, controller.signal),
-        ]).then((results) => {
-            if (controller.signal.aborted)
-                return;
-            const [employeeResult, departmentResult, previousResult] = results;
-            if (employeeResult.status === "fulfilled")
-                setEmployees(employeeResult.value.data);
-            if (departmentResult.status === "fulfilled")
-                setDepartments(departmentResult.value.data);
-            if (previousResult.status === "fulfilled")
-                setPreviousPeriodRows(previousResult.value);
-        });
+        setPreviousPeriodRows([]);
+        void loadAttendanceRange({
+            from: isoDate(previousStart),
+            to: isoDate(previousEnd),
+            record_status: "ACTIVE",
+        }, false, controller.signal).then((previous) => {
+            if (!controller.signal.aborted) setPreviousPeriodRows(previous);
+        }).catch(() => undefined);
         return () => controller.abort();
     }, [own, filters.from, filters.to, revision]);
     useEffect(() => {

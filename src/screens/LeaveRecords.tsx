@@ -51,12 +51,11 @@ const control =
 async function loadLeaveRows(filters: RecordFilters, own: boolean, signal: AbortSignal) {
   // The API returns offsets without a total. Gather the selected date range for filtering and exact page counts.
   const records: LeaveRecord[] = []
-  let limit = PAGE_SIZE
+  const limit = 200
   for (;;) {
     const page = await fetchLeaveRecords({ ...filters, limit, offset: records.length }, own, signal)
     records.push(...page.data)
     if (page.data.length < (page.limit || limit)) return records
-    limit = 200
   }
 }
 
@@ -363,7 +362,10 @@ export default function LeaveRecords({ own = false }: { own?: boolean }) {
     const months = period === "year" ? 12 : period === "quarter" ? 3 : 1
     const from = new Date(Date.UTC(year, startMonth, 1)).toISOString().slice(0, 10)
     const to = new Date(Date.UTC(year, startMonth + months, 0)).toISOString().slice(0, 10)
-    setDraft(previous => ({ ...previous, from, to }))
+    const periodFilters = { ...draft, from, to }
+    setDraft(periodFilters)
+    setFilters(current => current.from === from && current.to === to && current.record_status === periodFilters.record_status ? current : periodFilters)
+    setOffset(0)
   }
   const formatDate = (value: string) => {
     const date = new Date(`${value}T00:00:00Z`)

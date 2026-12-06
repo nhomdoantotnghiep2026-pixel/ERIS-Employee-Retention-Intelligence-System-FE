@@ -784,6 +784,7 @@ export function getApiErrorMessage(error: unknown, fallback: string) {
 
 export interface ApiUserListResponse {
   data: ApiUser[];
+  roleCounts?: { hr: number; employee: number };
   pagination: {
     page: number;
     limit: number;
@@ -1033,7 +1034,7 @@ export async function provisionEmployeeAccount(employeeId: number) {
   return result.data;
 }
 
-export async function listUsers(params: { page?: number; limit?: number; search?: string; roleId?: number; status?: string } = {}, signal?: AbortSignal) {
+export async function listUsers(params: { page?: number; limit?: number; search?: string; roleId?: number; status?: string } = {}, signal?: AbortSignal): Promise<ApiUserListResponse> {
   const query = new URLSearchParams({
     page: String(params.page ?? 1),
     limit: String(params.limit ?? 10),
@@ -1042,7 +1043,7 @@ export async function listUsers(params: { page?: number; limit?: number; search?
   if (params.roleId) query.set('roleId', String(params.roleId));
   if (params.status) query.set('status', params.status);
   try {
-    const result = await request<{ data: ApiUser[]; pagination?: ApiUserListResponse['pagination'] }>(`/users?${query.toString()}`, { signal, cache: 'no-store' });
+    const result = await request<Omit<ApiUserListResponse, 'pagination'> & { pagination?: ApiUserListResponse['pagination'] }>(`/users?${query.toString()}`, { signal, cache: 'no-store' });
     const users = result.data.map(userWithRoleId);
     if (result.pagination) return { ...result, data: users, pagination: result.pagination };
     const search = params.search?.trim().toLocaleLowerCase() || '';
@@ -1053,7 +1054,13 @@ export async function listUsers(params: { page?: number; limit?: number; search?
     const page = params.page ?? 1;
     const limit = params.limit ?? 10;
     const offset = (page - 1) * limit;
-    return { data: filtered.slice(offset, offset + limit), pagination: { page, limit, total: filtered.length, hasMore: offset + limit < filtered.length } };
+    const roleCounts = {hr: 0, employee: 0};
+    for (const user of users) {
+      const role = typeof user.role === 'string' ? user.role : user.role?.name;
+      if (role === 'HR' || (!role && Number(user.roleId) === 2)) roleCounts.hr++;
+      if (role === 'EMPLOYEE' || (!role && Number(user.roleId) === 3)) roleCounts.employee++;
+    }
+    return { data: filtered.slice(offset, offset + limit), pagination: { page, limit, total: filtered.length, hasMore: offset + limit < filtered.length }, roleCounts };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       throw new ApiError('User directory is unavailable on the current backend. HR account creation is still available. Contact the backend maintainer to enable the directory API.', 404, 'USER_DIRECTORY_UNAVAILABLE');
