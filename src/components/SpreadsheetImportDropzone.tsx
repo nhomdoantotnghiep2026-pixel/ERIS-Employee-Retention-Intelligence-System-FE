@@ -1,11 +1,12 @@
 import { useId, useRef, useState } from "react"
 import { FileSpreadsheet, UploadCloud } from "lucide-react"
 import { useLanguage } from "../context/LanguageContext"
-import { downloadAttendanceTemplate } from "../utils/attendanceTemplate"
 
-export default function AttendanceFileDropzone({ file, busy, onSelect }: {
+export default function SpreadsheetImportDropzone({ file, busy, onSelect, fileLabel, onDownloadTemplate }: {
   file: File | null
   busy: boolean
+  fileLabel: string
+  onDownloadTemplate: () => void
   onSelect: (file: File | null) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
@@ -27,7 +28,7 @@ export default function AttendanceFileDropzone({ file, busy, onSelect }: {
     >
       <button
         type="button"
-        aria-label={tr("Chọn tệp chấm công Excel", "Choose attendance Excel file")}
+        aria-label={fileLabel}
         aria-describedby={hintId}
         disabled={busy}
         onClick={() => input.current?.click()}
@@ -39,12 +40,12 @@ export default function AttendanceFileDropzone({ file, busy, onSelect }: {
           {file?.name || tr("Kéo thả tệp vào đây hoặc bấm để chọn", "Drop a file here or click to choose")}
         </span>
         <span id={hintId} className="text-sm font-medium text-slate-600">
-          {tr("Tệp .xlsx hoặc .xls · tối đa 10 MiB", ".xlsx or .xls file · up to 10 MiB")}
+          {tr("Tệp .xlsx · tối đa 10 MiB · 10.000 dòng", ".xlsx file · up to 10 MiB · 10,000 rows")}
         </span>
       </div>
       <button
         type="button"
-        onClick={downloadAttendanceTemplate}
+        onClick={onDownloadTemplate}
         className="relative z-10 inline-flex min-h-8 cursor-pointer items-center gap-2 rounded-full px-2 py-1 text-sm font-semibold text-blue-700 transition-colors duration-200 hover:bg-blue-50 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 motion-reduce:transition-none"
       >
         <FileSpreadsheet size={16} aria-hidden="true" />
@@ -55,9 +56,9 @@ export default function AttendanceFileDropzone({ file, busy, onSelect }: {
       ref={input}
       hidden
       type="file"
-      accept=".xlsx,.xls"
+      accept=".xlsx"
       disabled={busy}
-      aria-label={tr("Tệp chấm công", "Attendance file")}
+      aria-label={fileLabel}
       onChange={event => {
         const next = event.currentTarget.files?.[0]
         if (next) onSelect(next)

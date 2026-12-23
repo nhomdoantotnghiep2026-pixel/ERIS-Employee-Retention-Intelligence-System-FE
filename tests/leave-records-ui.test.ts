@@ -64,7 +64,7 @@ test("leave import workflow lives only inside the import dialog", async () => {
   ])
 
   assert.match(source, /Tiến trình nhập dữ liệu/)
-  assert.match(source, /Kéo thả tệp vào đây/)
+  assert.match(source, /<SpreadsheetImportDropzone/)
   assert.match(source, /Xác nhận nhập hồ sơ nghỉ/)
   assert.match(source, /onMouseDown/)
   assert.match(source, /role="alert"/)

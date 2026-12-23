@@ -13,7 +13,8 @@ import {
 } from "lucide-react"
 import { Popover } from "radix-ui"
 import { Button } from "./ui"
-import AttendanceFileDropzone from "./AttendanceFileDropzone"
+import SpreadsheetImportDropzone from "./SpreadsheetImportDropzone"
+import { downloadAttendanceTemplate } from "../utils/attendanceTemplate"
 import { useLanguage } from "../context/LanguageContext"
 import {
   attendanceErrors,
@@ -199,8 +200,8 @@ export default function AttendanceImport({
   }
 
   function validate() {
-    if (!file || !/\.xlsx?$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024) {
-      setError(tr("Chọn tệp .xlsx hoặc .xls không rỗng, tối đa 10 MB.", "Choose a nonempty .xlsx or .xls file up to 10 MB."))
+    if (!file || !/\.xlsx$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024) {
+      setError(tr("Chọn tệp .xlsx không rỗng, tối đa 10 MiB.", "Choose a nonempty .xlsx file up to 10 MiB."))
       return false
     }
     return true
@@ -342,7 +343,7 @@ export default function AttendanceImport({
       <p className="mt-1 text-sm text-slate-600">{tr("Chọn tệp nguồn để hệ thống kiểm tra trước khi lưu.", "Choose a source file for validation before saving.")}</p>
     </div>
     <form onSubmit={previewFile} className="mt-5">
-      <AttendanceFileDropzone file={file} busy={busy} onSelect={selectFile} />
+      <SpreadsheetImportDropzone file={file} busy={busy} onSelect={selectFile} fileLabel={tr("Chọn tệp chấm công Excel", "Choose attendance Excel file")} onDownloadTemplate={downloadAttendanceTemplate} />
       <div className="mt-4 grid gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm text-slate-600 sm:grid-cols-3">
         <p><strong className="text-slate-800">1.</strong> {tr("Dùng đúng cột Mã NV, Ngày, Ca, Giờ vào và Giờ ra.", "Use employee code, date, shift, check-in and check-out columns.")}</p>
         <p><strong className="text-slate-800">2.</strong> {tr("Mã nhân viên và mã ca phải tồn tại trong ERIS.", "Employee and shift codes must exist in ERIS.")}</p>

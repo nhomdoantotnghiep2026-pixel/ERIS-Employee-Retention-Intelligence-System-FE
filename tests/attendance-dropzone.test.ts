@@ -8,19 +8,19 @@ test("dropzone exposes separate native buttons: file picker and template downloa
   const server = await createServer({ configFile: false, appType: "custom", server: { middlewareMode: true, hmr: false, ws: false }, esbuild: { jsx: "automatic" } })
   try {
     const { LanguageProvider } = await server.ssrLoadModule("/src/context/LanguageContext.tsx")
-    const { default: Dropzone } = await server.ssrLoadModule("/src/components/AttendanceFileDropzone.tsx")
+    const { default: Dropzone } = await server.ssrLoadModule("/src/components/SpreadsheetImportDropzone.tsx")
     for (const busy of [false, true]) {
-      const html = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLanguage: "vi" }, React.createElement(Dropzone, { file: null, busy, onSelect: () => {} })))
+      const html = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLanguage: "vi" }, React.createElement(Dropzone, { file: null, busy, fileLabel: "Chọn tệp chấm công Excel", onDownloadTemplate: () => {}, onSelect: () => {} })))
       assert.equal((html.match(/<button\b/g) || []).length, 2)
       assert(!html.includes("<label"), "download must not become the label's implicit associated control")
       assert.match(html, /aria-label="Chọn tệp chấm công Excel"/)
-      assert.match(html, /<input[^>]*hidden=""[^>]*type="file"[^>]*accept="\.xlsx,\.xls"/)
+      assert.match(html, /<input[^>]*hidden=""[^>]*type="file"[^>]*accept="\.xlsx"/)
       assert.match(html, /Tải tệp mẫu/)
       const buttons = html.match(/<button\b[^>]*>/g)!
       assert.equal(buttons[0].includes('disabled=""'), busy)
       assert(!buttons[1].includes('disabled=""'), "template remains available while preview is busy")
     }
-    const html = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLanguage: "vi" }, React.createElement(Dropzone, { file: new File(["data"], "attendance.xlsx"), busy: false, onSelect: () => {} })))
+    const html = renderToStaticMarkup(React.createElement(LanguageProvider, { initialLanguage: "vi" }, React.createElement(Dropzone, { file: new File(["data"], "attendance.xlsx"), busy: false, fileLabel: "Choose Excel file", onDownloadTemplate: () => {}, onSelect: () => {} })))
     assert(html.includes("attendance.xlsx"))
   } finally { await server.close() }
 })

@@ -1,5 +1,7 @@
-import { useRef, useState, type FormEvent } from "react"
-import { AlertTriangle, Check, FileSpreadsheet, Upload, X } from "lucide-react"
+import { type FormEvent } from "react"
+import { AlertTriangle, Check, X } from "lucide-react"
+import SpreadsheetImportDropzone from "../SpreadsheetImportDropzone"
+import { downloadLeaveTemplate } from "../../utils/attendanceTemplate"
 import { Button, Card } from "../ui"
 import { leaveTypeDisplay } from "../../utils/leaveRecordDisplay"
 import { useLanguage } from "../../context/LanguageContext"
@@ -51,8 +53,6 @@ export default function LeaveImportDialog({
 }: LeaveImportDialogProps) {
   const { language } = useLanguage()
   const tr = (vi: string, en: string) => (language === "vi" ? vi : en)
-  const [dragging, setDragging] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
 
   if (!open) return null
 
@@ -61,8 +61,8 @@ export default function LeaveImportDialog({
   const activeStep = result ? 3 : preview ? 2 : file ? 1 : 0
   const visibleError = /unable to read file/i.test(error)
     ? tr(
-        "Không thể đọc tệp. Hãy kiểm tra đúng định dạng XLSX/CSV và thử tải lại.",
-        "Unable to read the file. Check that it is a valid XLSX/CSV file and try again.",
+        "Không thể đọc tệp. Hãy kiểm tra đúng định dạng XLSX và thử tải lại.",
+        "Unable to read the file. Check that it is a valid XLSX file and try again.",
       )
     : error
   const statusLabel = (status: string) =>
@@ -111,7 +111,7 @@ export default function LeaveImportDialog({
             {tr("Nhập dữ liệu ngày nghỉ", "Import leave records")}
           </h2>
           <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
-            {tr("Tải tệp XLSX hoặc CSV, xem trước lỗi và chỉ xác nhận lưu những dòng hợp lệ.", "Upload an XLSX or CSV file, review issues and confirm only valid rows.")}
+            {tr("Tải tệp XLSX, xem trước lỗi và chỉ xác nhận lưu những dòng hợp lệ.", "Upload an XLSX file, review issues and confirm only valid rows.")}
           </p>
         </div>
 
@@ -158,35 +158,15 @@ export default function LeaveImportDialog({
         </ol>
 
         <form onSubmit={onPreview} className="mt-5">
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".xlsx,.csv"
-            disabled={busy}
-            className="sr-only"
-            onChange={(event) => onFileChange(event.target.files?.[0] || null)}
+          <SpreadsheetImportDropzone
+            file={file}
+            busy={busy}
+            onSelect={onFileChange}
+            fileLabel={tr("Chọn tệp hồ sơ nghỉ Excel", "Choose leave records Excel file")}
+            onDownloadTemplate={downloadLeaveTemplate}
           />
-          <div
-            className={`flex min-h-40 flex-col items-center justify-center rounded-md border-2 border-dashed px-5 py-6 text-center transition-colors duration-200 ${dragging ? "border-orange-400 bg-orange-50" : "border-slate-300 bg-slate-50"}`}
-            onDragOver={(event) => { event.preventDefault(); if (!busy) setDragging(true) }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(event) => {
-              event.preventDefault()
-              setDragging(false)
-              if (!busy) onFileChange(event.dataTransfer.files?.[0] || null)
-            }}
-          >
-            <span className="flex size-12 items-center justify-center rounded-md bg-orange-50 text-orange-600"><Upload size={24} /></span>
-            <p className="mt-3 text-sm font-semibold text-slate-900">{tr("Kéo thả tệp vào đây", "Drop your file here")}</p>
-            <p className="mt-1 text-xs text-slate-600">{tr("XLSX hoặc CSV · tối đa 10 MiB · 10.000 dòng", "XLSX or CSV · up to 10 MiB · 10,000 rows")}</p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <Button type="button" variant="secondary" disabled={busy} onClick={() => inputRef.current?.click()}>{tr("Chọn tệp", "Browse file")}</Button>
-              <a href="/templates/ERIS_Leave_Records_Template.csv" download className="inline-flex h-10 items-center rounded-full border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition-colors hover:border-orange-300 hover:bg-orange-50 hover:text-orange-700">{tr("Tải mẫu CSV", "Download CSV template")}</a>
-            </div>
-            {file && <span className="mt-4 inline-flex max-w-full items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm"><FileSpreadsheet size={16} className="shrink-0 text-emerald-600" /><span className="truncate">{file.name}</span></span>}
-          </div>
           <div className="mt-4 flex justify-end">
-            <Button type="submit" disabled={busy || !file}>{tr("Xem trước dữ liệu", "Preview data")}</Button>
+            <Button type="submit" disabled={busy || !file}>{busy ? tr("Đang kiểm tra…", "Validating…") : tr("Xem trước và kiểm tra", "Preview and validate")}</Button>
           </div>
         </form>
 

@@ -27,7 +27,7 @@ With an ACTIVE HR session:
 5. Reopen a persisted batch from history or download its issues as XLSX. Expired or stale batches require a new preview. Confirmed batches cannot be edited.
 6. Filter attendance by work dates, employee ID and ACTIVE/CANCEL/ALL; use pagination. Summary counts ACTIVE source rows only and keeps outside-shift time separate from recorded overtime.
 7. View a record to edit timestamps, cancel or restore with a reason. FE sends expected_version, never calculated metrics or a moved work_date. Legacy records without schedule snapshots can be cancelled; editing requires reconciliation through import. Inspect dedicated audit before/after values.
-8. Leave records: select a real leave type from GET /leave-types (LTxxx code). Create/edit a whole-date record, cancel/restore, or import XLSX/CSV with preview then confirm using the exact file and returned fingerprint. Confirm saves valid rows and reports skipped duplicates, conflicts and failures.
+8. Leave records: select a real leave type from GET /leave-types (LTxxx code). Create/edit a whole-date record, cancel/restore, or import XLSX with preview then confirm using the exact file and returned fingerprint. Confirm saves valid rows and reports skipped duplicates, conflicts and failures.
 9. Leave summary clips active dates to the selected range. Hours remain unavailable; no schedule or hourly conversion is invented. Only recorded_by/created_at/updated_at exist, not detailed leave audit history.
 
 Employee sessions use /my-attendance and /my-requests to read the corresponding /me endpoints. No HR import or mutation controls are rendered. No employee_id filter is sent by these forms.

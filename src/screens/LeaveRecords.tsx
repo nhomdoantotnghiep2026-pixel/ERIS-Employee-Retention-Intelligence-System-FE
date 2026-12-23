@@ -257,14 +257,14 @@ export default function LeaveRecords({ own = false }: { own?: boolean }) {
     event.preventDefault()
     if (!file) return
     if (
-      !/\.(xlsx|csv)$/i.test(file.name) ||
+      !/\.xlsx$/i.test(file.name) ||
       !file.size ||
       file.size > 10 * 1024 * 1024
     ) {
       setError(
         tr(
-          "Tệp XLSX hoặc CSV, tối đa 10 MiB.",
-          "Choose XLSX or CSV, maximum 10 MiB.",
+          "Chọn tệp .xlsx không rỗng, tối đa 10 MiB.",
+          "Choose a nonempty .xlsx file up to 10 MiB.",
         ),
       )
       return
